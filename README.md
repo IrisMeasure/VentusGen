@@ -25,8 +25,8 @@ TurbSim.
 - **Deterministic parallel execution.** `Parallelism` sets CPU threads or CUDA
   streams, and the tested thread and stream counts produce bit-identical fields
   for the same deck and seed.
-- **Optional GPU acceleration.** CUDA 12.9 and CUDA 13.4 builds use cuFFT and
-  cuSOLVER; the CPU builds have no GPU dependency.
+- **Optional GPU acceleration.** CUDA 12.9 and CUDA 13.4 source builds use cuFFT
+  and cuSOLVER; the CPU builds have no GPU dependency.
 - **Double precision when needed.** CPU-only `*-double` presets for verification
   work, with the same command line and input format.
 - **Verification tooling included.** A standard-library-only test suite and
@@ -101,7 +101,7 @@ Version **0.1.0** is the first public release.
 | Release precision | single precision (float32) |
 | macOS | supported as a source build (Xcode 26 / AppleClang 21 or newer) |
 | Linux | not a release platform: no binaries; CI builds/tests with clang/GCC; no long end-to-end validation |
-| CUDA | optional; separate CUDA 12.9 and CUDA 13.4 Windows builds |
+| CUDA | optional; CUDA 12.9 and 13.4 source builds (no prebuilt asset in 0.1.0) |
 | Input formats | native TOML and legacy TurbSim `.inp` |
 
 ## Quick start (Windows)
@@ -113,8 +113,9 @@ Download the zip that matches your machine:
 | `VentusGen-0.1.0-win64-clang-cl-avx2.zip` | Recommended default |
 | `VentusGen-0.1.0-win64-clang-cl-avx512.zip` | AVX-512 CPUs only (Zen 4/5, Ice Lake or newer, Sapphire Rapids) |
 | `VentusGen-0.1.0-win64-msvc-avx2.zip` | Conservative fallback |
-| `VentusGen-0.1.0-win64-msvc-cuda12.9-avx2.zip` | NVIDIA GPU with the CUDA 12.9 runtime installed |
-| `VentusGen-0.1.0-win64-msvc-cuda13.4-avx2.zip` | NVIDIA GPU with the CUDA 13.4 runtime installed |
+
+CUDA 12.9 and 13.4 builds are not part of the 0.1.0 assets; build them from source
+with the `win-msvc-cuda12` or `win-msvc-cuda134` preset.
 
 Unzip anywhere and run (the zip contains `VentusGen.exe`, the legal files and
 `docs/input_reference.md`; input decks are in `examples/` in the source
@@ -207,7 +208,7 @@ because the CUDA backend is single precision throughout in this release.
 
 ## CUDA builds
 
-The two CUDA zips are optional builds of the same program. Each requires:
+CUDA builds are optional source builds of the same program. Each requires:
 
 - an NVIDIA GPU and a driver matching the CUDA version;
 - the **CUDA Runtime + cuFFT + cuSOLVER** components of that CUDA version
@@ -216,7 +217,7 @@ The two CUDA zips are optional builds of the same program. Each requires:
 The full CUDA Toolkit is not required, but the DLLs must match the zip: do not
 mix CUDA 12.9 and CUDA 13.4 components. **No NVIDIA binaries are bundled** with
 VentusGen. If a required DLL is missing, Windows reports a loader error at
-startup; install the matching CUDA components or use a CPU zip. The CPU zips
+startup; install the matching CUDA components or use a CPU build. The CPU builds
 have no CUDA dependency.
 
 ## Building from source
