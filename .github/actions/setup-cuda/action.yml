@@ -1,0 +1,112 @@
+name: setup-cuda
+description: >
+  Install the CUDA Toolkit subset needed to build VentusGen on a Windows x64
+  GitHub-hosted runner.  Components are fetched from NVIDIA's official redist
+  archive and verified with SHA256; no CUDA installer and no third-party action
+  is involved.
+
+inputs:
+  version:
+    description: "CUDA version: '12.9' or '13.4'"
+    required: true
+  root:
+    description: "Install root (default: C:\\Program Files\\NVIDIA GPU Computing Toolkit\\CUDA\\v<version>)"
+    required: false
+    default: ""
+  env_var:
+    description: "Environment variable to export (default: CUDA_PATH_V<major>_<minor>)"
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: download and unpack CUDA components
+      shell: pwsh
+      env:
+        CUDA_VERSION: ${{ inputs.version }}
+        CUDA_ROOT_INPUT: ${{ inputs.root }}
+        CUDA_ENV_VAR: ${{ inputs.env_var }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $ProgressPreference = 'SilentlyContinue'
+        $base = 'https://developer.download.nvidia.com/compute/cuda/redist'
+        $v = $env:CUDA_VERSION
+        $root = if ([string]::IsNullOrWhiteSpace($env:CUDA_ROOT_INPUT)) {
+            "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v$v"
+        } else { $env:CUDA_ROOT_INPUT }
+        $envName = if ([string]::IsNullOrWhiteSpace($env:CUDA_ENV_VAR)) {
+            'CUDA_PATH_V' + ($v -replace '\.', '_')
+        } else { $env:CUDA_ENV_VAR }
+
+        $packages = switch ($v) {
+            '12.9' {
+                @(
+                    @{ rel = 'cuda_nvcc/windows-x86_64/cuda_nvcc-windows-x86_64-12.9.86-archive.zip';      sha = '227b109663b5e57d2718bcabb24a4ba0d9d4e52d958e327dc476f7c28691be85' },
+                    @{ rel = 'cuda_cudart/windows-x86_64/cuda_cudart-windows-x86_64-12.9.79-archive.zip';  sha = '179e9c43b0735ffe67207b3da556eb5a0c50f3047961882b7657d3b822d34ef8' },
+                    @{ rel = 'libcublas/windows-x86_64/libcublas-windows-x86_64-12.9.2.10-archive.zip';    sha = '62782c354e1536118caab8fe5fd295ac5fd9076e4814aba0bdaf032fe2b833ae' },
+                    @{ rel = 'libcufft/windows-x86_64/libcufft-windows-x86_64-11.4.1.4-archive.zip';      sha = 'f26f80bb9abff3269c548e1559e8c2b4ba58ccb8acc6095bbc6404fc962d4b80' },
+                    @{ rel = 'libcusolver/windows-x86_64/libcusolver-windows-x86_64-11.7.5.82-archive.zip'; sha = 'e991d64a0bbe3e0bb69ce2adce000244288002b0341894729666d66adb9b4f25' },
+                    @{ rel = 'libcusparse/windows-x86_64/libcusparse-windows-x86_64-12.5.10.65-archive.zip'; sha = 'abb4bfc01198f82fbc956773ccb98c578c03027b6ad425e829355be0c0a11a4a' },
+                    @{ rel = 'libcurand/windows-x86_64/libcurand-windows-x86_64-10.3.10.19-archive.zip';   sha = 'd0411f0b8c07e90d0fb6e01bfa7a54c9cb80f2ddf67e4ded2d96a50e19aadad6' },
+                    @{ rel = 'cuda_cccl/windows-x86_64/cuda_cccl-windows-x86_64-12.9.27-archive.zip';      sha = '17aaa7c6b8f94a417d8f3261780b7e34b9cbdfab7513bce86768623b06aa28b5' },
+                    @{ rel = 'libnvjitlink/windows-x86_64/libnvjitlink-windows-x86_64-12.9.86-archive.zip'; sha = 'ee7175da9628d47ccc92dce6d28d57ca77633e79079a2aee90e2a645edcd1384' }
+                )
+            }
+            '13.4' {
+                @(
+                    @{ rel = 'cuda_nvcc/windows-x86_64/cuda_nvcc-windows-x86_64-13.4.92-archive.zip';       sha = '23950047aa5405993129a982a99924b4e6d5eb9bc312300030f3afd9b3b49ea4' },
+                    @{ rel = 'cuda_cudart/windows-x86_64/cuda_cudart-windows-x86_64-13.4.92-archive.zip';   sha = '621a70c4778287b1abf8c27c61b841d797fda2aeff01033374dd19624bcfa249' },
+                    @{ rel = 'cuda_crt/windows-x86_64/cuda_crt-windows-x86_64-13.4.92-archive.zip';         sha = 'a38e3aa75e259128a1c7fb46e706182e4babca407cd3f3c447d21ab7fb14c7fd' },
+                    @{ rel = 'libcublas/windows-x86_64/libcublas-windows-x86_64-13.8.0.4-archive.zip';      sha = '0974318e9861a61cb9091cf7de8d4c2880e9787fe311cb4bcbd08865663c5f43' },
+                    @{ rel = 'libcufft/windows-x86_64/libcufft-windows-x86_64-12.4.0.43-archive.zip';       sha = '69d0ad8dc3a1be66f01a748a8206d0ceaafa56939474663fbe790dc3e91d2009' },
+                    @{ rel = 'libcusolver/windows-x86_64/libcusolver-windows-x86_64-12.3.4.7-archive.zip';  sha = '1d3bb145a2d81ddd94a2a22d923bfdb2b59662f85be5e430ad1cb0b9d587a4b9' },
+                    @{ rel = 'libcusparse/windows-x86_64/libcusparse-windows-x86_64-12.8.6.72-archive.zip'; sha = '31e2c317de8f92d602f690bad8d1d91957c941a05b44720fc9a3c4bea03b6406' },
+                    @{ rel = 'libcurand/windows-x86_64/libcurand-windows-x86_64-10.4.4.72-archive.zip';     sha = '5f15b55cb83938b36a1f01aa9fb32715984e8495c2217081387a0c8ca836ff62' },
+                    @{ rel = 'cccl/windows-x86_64/cccl-windows-x86_64-13.3.4.3.1-archive.zip';              sha = '17d0ca1592c0dfc974a5fc39f470a6b7bae40da239e3e19bd0752017735acbca' },
+                    @{ rel = 'libnvjitlink/windows-x86_64/libnvjitlink-windows-x86_64-13.4.92-archive.zip';  sha = '7cef0ee32d2221d07b122ba32e38898a9ecbdb256524f2c1f7b5c61a7f32b6ce' },
+                    @{ rel = 'libnvvm/windows-x86_64/libnvvm-windows-x86_64-13.4.92-archive.zip';           sha = '64fa39ad6332d6c40a02115d64827272f6befbc86e50568254f44d37d924e10b' }
+                )
+            }
+            default { throw "unsupported CUDA version: $v (expected 12.9 or 13.4)" }
+        }
+
+        $tmp = Join-Path $env:RUNNER_TEMP "cuda-$v"
+        if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
+        New-Item -ItemType Directory -Force $tmp | Out-Null
+        New-Item -ItemType Directory -Force $root | Out-Null
+
+        foreach ($pkg in $packages) {
+            $zip = Join-Path $tmp (Split-Path $pkg.rel -Leaf)
+            Write-Host "downloading $($pkg.rel)"
+            Invoke-WebRequest -Uri "$base/$($pkg.rel)" -OutFile $zip
+            $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($hash -ne $pkg.sha) {
+                throw "SHA256 mismatch for $($pkg.rel): $hash != $($pkg.sha)"
+            }
+            $out = Join-Path $tmp ([IO.Path]::GetFileNameWithoutExtension($zip))
+            Expand-Archive -Path $zip -DestinationPath $out -Force
+            Get-ChildItem $out -Directory | ForEach-Object {
+                Copy-Item -Path (Join-Path $_.FullName '*') -Destination $root -Recurse -Force
+            }
+        }
+
+        Add-Content -Path $env:GITHUB_PATH -Value (Join-Path $root 'bin') -Encoding utf8
+        Add-Content -Path $env:GITHUB_ENV -Value "CUDA_PATH=$root" -Encoding utf8
+        Add-Content -Path $env:GITHUB_ENV -Value "$envName=$root" -Encoding utf8
+
+        foreach ($h in 'cuda_runtime.h', 'cufft.h', 'cusolverDn.h', 'cublas_v2.h', 'curand_kernel.h', 'curand_normal.h') {
+            if (-not (Test-Path (Join-Path $root "include\$h"))) { throw "missing header: include\$h" }
+        }
+        if (-not (Test-Path (Join-Path $root 'include\nv\target'))) {
+            throw "missing header: include\nv\target (CCCL/libcudacxx component)"
+        }
+        foreach ($lib in 'cudart.lib', 'cufft.lib', 'cusolver.lib', 'cublas.lib', 'cusparse.lib', 'nvJitLink.lib') {
+            if (-not (Test-Path (Join-Path $root "lib\x64\$lib"))) { throw "missing library: lib\x64\$lib" }
+        }
+        if (-not (Test-Path (Join-Path $root 'include\crt\host_config.h'))) {
+            Write-Warning "include\crt\host_config.h not found (may be required by nvcc)"
+        }
+
+        Write-Host "CUDA $v installed at $root ($envName)"
+        & (Join-Path $root 'bin\nvcc.exe') --version

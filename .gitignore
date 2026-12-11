@@ -1,0 +1,86 @@
+# -----------------------------------------------------------------------------
+# 1. Ignore everything, then let git descend into directories
+# -----------------------------------------------------------------------------
+*
+!*/
+
+# -----------------------------------------------------------------------------
+# 2. Source code
+# -----------------------------------------------------------------------------
+!**/*.c
+!**/*.cpp
+!**/*.cu
+!**/*.cuh
+!**/*.h
+!**/*.hpp
+
+# -----------------------------------------------------------------------------
+# 3. Build and repository configuration
+# -----------------------------------------------------------------------------
+!CMakeLists.txt
+!.gitignore
+!.gitattributes
+!/.clang-format
+# Release-time additions (enable together with the legal files below):
+!/CMakePresets.json
+!/cmake/
+!/cmake/*.cmake
+!/DEPENDENCIES.md
+!.github/workflows/*.yml
+# Local composite actions used by the CI (checked out by the workflow).
+!.github/actions/
+!.github/actions/*/action.yml
+
+# -----------------------------------------------------------------------------
+# 4. Data, examples and tooling metadata
+# -----------------------------------------------------------------------------
+!**/*.toml
+!**/*.csv
+!**/*.inp
+
+# Test suite: the only Python in the source tree
+!tests/**/*.py
+!tests/README.md
+
+# Public helper scripts shipped with the release zips (cross-build .bts checks)
+!tools/
+!tools/*.py
+
+# -----------------------------------------------------------------------------
+# 5. Vendored third-party: only pocketfft is tracked
+# -----------------------------------------------------------------------------
+third_party/*
+!third_party/pocketfft_hdronly.h
+
+# -----------------------------------------------------------------------------
+# 6. Public documentation
+# -----------------------------------------------------------------------------
+!docs/known_divergences/numerical.md
+!docs/known_divergences/functional.md
+!docs/input_reference.md
+# Public benchmark page
+!docs/benchmarks.md
+!docs/figures/*.png
+# Release-time additions
+!/README.md
+!examples/README.md
+!/CHANGELOG.md
+!/LICENSE
+!/NOTICE
+!/THIRD_PARTY_NOTICES.md
+!/LICENSES/
+!/LICENSES/*.txt
+
+# -----------------------------------------------------------------------------
+# 7. Never ship: local build trees, scratch space, editor and venv state
+# -----------------------------------------------------------------------------
+cmake-build*/
+tmp/
+trash/
+.venv/
+.idea/
+.vs/
+.ruff_cache/
+# Test scratch tree (the `!**/*.toml` whitelist above would otherwise expose it
+# for every --label that is not named cmake-build*).
+tests/_tmp/

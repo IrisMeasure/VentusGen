@@ -1,0 +1,4 @@
+# Deliberately malformed TOML: the malformed_input test case must reject it.
+["Runtime Options"]
+RandSeed = 1
+[[[ this is not a table header

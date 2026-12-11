@@ -1,0 +1,78 @@
+# VentusGen C++ formatting rules.
+#
+# Validated with clang-format 22.1.3.  Some options below are enum-valued
+# (ReflowComments, SortUsingDeclarations, ...) and are rejected by older
+# clang-format releases; pin the tool version instead of relying on defaults.
+#
+# Calibrated against the existing tree so that the first full pass stays as
+# small as possible: 4-space indent, Allman function braces, attached
+# class/control braces, right-aligned pointers/references, indented namespaces,
+# no include sorting (include order carries semantic meaning here).
+#
+# Keys are grouped by topic; clang-format ignores their order.  The full-tree
+# reformat is intentionally deferred until after v0.1.0.
+---
+# -- Language and base style -------------------------------------------------
+Language: Cpp
+BasedOnStyle: LLVM
+Standard: c++20
+
+# -- Line width, indentation and line endings --------------------------------
+ColumnLimit: 120
+IndentWidth: 4
+ContinuationIndentWidth: 4
+TabWidth: 4
+UseTab: Never
+LineEnding: LF
+InsertNewlineAtEOF: true
+
+# -- Braces, blocks and access modifiers -------------------------------------
+AccessModifierOffset: -4
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterCaseLabel: false
+  AfterClass: false
+  AfterControlStatement: false
+  AfterEnum: false
+  AfterFunction: true
+  AfterNamespace: false
+  AfterStruct: false
+  AfterUnion: false
+  BeforeCatch: false
+  BeforeElse: false
+  IndentBraces: false
+EmptyLineBeforeAccessModifier: Leave
+IndentCaseLabels: false
+
+# -- Alignment and spacing ---------------------------------------------------
+AlignConsecutiveAssignments: false
+AlignConsecutiveDeclarations: false
+AlignConsecutiveMacros: false
+DerivePointerAlignment: false
+PointerAlignment: Right
+ReferenceAlignment: Right
+SpaceBeforeCtorInitializerColon: false
+
+# -- Short forms and line breaking -------------------------------------------
+AllowShortBlocksOnASingleLine: Never
+AllowShortCaseLabelsOnASingleLine: false
+AllowShortFunctionsOnASingleLine: Empty
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLambdasOnASingleLine: Empty
+AllowShortLoopsOnASingleLine: false
+AlwaysBreakTemplateDeclarations: No
+BreakStringLiterals: false
+
+# -- Preprocessor and comments -----------------------------------------------
+CommentPragmas: '^NOLINT|^clang-format'
+IndentPPDirectives: BeforeHash
+ReflowComments: Never
+
+# -- Includes and using declarations -----------------------------------------
+IncludeBlocks: Preserve
+SortIncludes: Never
+SortUsingDeclarations: Never
+
+# -- Namespaces --------------------------------------------------------------
+FixNamespaceComments: false
+NamespaceIndentation: All

@@ -1,0 +1,84 @@
+# VentusGen v0.1.0 .toml file
+# Test deck: MANN model driven by the GPU-only Philox pRNG.
+# Requires a CUDA build; a CPU build rejects pRNG="PHILOX" during validation.
+#
+# Grid: 9x9 / 290 m / HubHt 150 m is the smallest configuration documented for
+# the Mann model (NumGrid_Y odd, HubHt exactly on a regular grid height, no
+# tower points, see examples/mann.toml).  Keeping it unchanged means a failure
+# here can only come from the Philox path, not from a new grid.
+# NoiseMode has no effect on the Mann tensor path (its noise comes from the
+# Ziggurat sampler); the deck keeps the default "TurbSim" like the CPSD decks.
+
+["Runtime Options"]
+RandSeed    = 42           # Random seed (-2^63 to 2^63 - 1)
+pRNG        = "PHILOX"     # pRNG: "RANLUX" or "XOSHIRO256PP"; "PHILOX" is CUDA builds only
+WrBHHTP     = false        # Output hub-height turbulence parameters in binary form? (Generates RootName.bin)
+WrFHHTP     = false        # Output hub-height turbulence parameters in formatted form? (Generates RootName.dat)
+WrADHH      = false        # Output hub-height time-series data in AeroDyn form? (Generates RootName.hh)
+WrADFF      = true         # Output full-field time-series data in TurbSim/AeroDyn form? (Generates RootName.bts)
+WrBLFF      = false        # Output full-field time-series data in BLADED/AeroDyn form? (Generates RootName.wnd)
+WrADTWR     = false        # Output tower time-series data? (Generates RootName.twr)
+WrHAWCFF    = false        # Output full-field time-series data in HAWC form? (Generates RootName.hawc)
+WrFMTFF     = false        # Output full-field time-series data in formatted form? (Generates RootName.u/.v/.w)
+ScaleIEC    = 0            # Scale IEC turbulence models to exact target standard deviation? [0/1/2]
+
+["Turbine/Model Specifications"]
+NumGrid_Z      = 9        # Vertical grid-point matrix dimension (odd, HubHt must be on grid)
+NumGrid_Y      = 9        # Horizontal grid-point matrix dimension (must be odd for MANN)
+TimeStep       = 0.05     # Time step [seconds]
+AnalysisTime   = 120      # Length of analysis time series [seconds]
+UsableTime     = "ALL"    # Usable length of output time series [seconds]
+HubHt          = 150.0    # Hub height [m] (on the regular grid for GridHeight = 290, NumGrid_Z = 9)
+GridHeight     = 290.0    # Grid height [m]
+GridWidth      = 290.0    # Grid width [m]
+VFlowAng       = 0.0      # Vertical mean flow (uptilt) angle [degrees]
+HFlowAng       = 0.0      # Horizontal mean flow (skew) angle [degrees]
+
+["Meteorological Boundary Conditions"]
+TurbModel         = "MANN"        # EXPERIMENTAL Mann model (IEC 61400-1); validate before production use
+UserFile          = "unused"      # Not used by the MANN model
+IECstandard       = 1             # Not used by the MANN model
+IECturbc          = "A"           # Not used by the MANN model
+IEC_WindType      = "NTM"         # Not used by the MANN model
+ETMc              = "default"     # Not used by the MANN model
+WindProfileType   = "PL"          # Mean profile: power law
+ProfileFile       = "unused"      # Not used for WindProfileType = "PL"
+RefHt             = 150.0         # Reference height [m]
+URef              = 25            # Mean wind speed at RefHt [m/s]
+PLExp             = "default"     # Power law exponent
+Z0                = "default"     # Surface roughness length [m]
+
+["Non-IEC Meteorological Boundary Conditions"]
+Latitude   = "default"
+RICH_NO    = 0.05
+UStar      = "default"
+ZI         = "default"
+PC_UW      = "default"
+PC_UV      = "default"
+PC_VW      = "default"
+
+["Spatial Coherence Parameters"]
+SCMod1    = "default"
+SCMod2    = "default"
+SCMod3    = "default"
+InCDec1   = "default"
+InCDec2   = "default"
+InCDec3   = "default"
+CohExp    = "default"
+
+["User-Defined Spectra"]
+
+["User-Defined Profile"]
+
+["VentusGen Options"]
+NoiseMode       = "TurbSim"    # Noise construction of the CPSD models; "ExactGaussian" uses exact complex-Gaussian noise. Ignored by the MANN model.
+Parallelism     = 1         # CPU threads (0 = auto-detect)
+
+["Mann Parameters"]
+ae            = 0.659    # Spectral scaling factor (alpha * eps^(2/3))
+LScale        = 33.6     # Length scale [m]
+Gamma         = 3.9      # Shear parameter for neutral conditions
+SincThres     = 3.0      # Low-frequency sinc correction threshold
+Aperiodic_X   = false    # Doubles the number of grid points in x
+Aperiodic_Y   = true     # Doubles the number of grid points in y (removes periodic artifacts)
+Aperiodic_Z   = true     # Doubles the number of grid points in z (removes periodic artifacts)

@@ -1,0 +1,31 @@
+VentusGen
+Copyright 2026 IrisMeasure
+
+This product includes software developed at the National Renewable Energy
+Laboratory (NREL) and the National Laboratory of the Rockies (NLR) as part of the
+TurbSim/OpenFAST codebase, which is distributed under the Apache License,
+Version 2.0.
+
+VentusGen is an independent C++ reimplementation of the TurbSim turbulence
+simulation algorithms. Parts of the implementation were translated or adapted
+from the TurbSim Fortran sources: the RANLUX random number generation, the
+output writers, the grid construction, and parts of the spectral, coherence and
+profile computations. The empirical coefficients used by the spectrum models
+are taken from TurbSim. Those portions remain subject to the Apache License,
+Version 2.0 and to the copyright of NREL and NLR.
+
+The Mann turbulence model is an addition, not derived from TurbSim. Its
+implementation is ported from Mann.rs (MIT) with modifications, as recorded in
+THIRD_PARTY_NOTICES.md and in the corresponding source headers.
+
+The product also incorporates the third-party components listed in
+THIRD_PARTY_NOTICES.md, each under its own license:
+
+  - Eigen (MPL-2.0)
+  - {fmt} (MIT, with optional exception)
+  - toml++ (MIT)
+  - magic_enum (MIT)
+  - pocketfft (BSD-3-Clause)
+  - ExprTk (MIT; only if built with ENABLE_UEXPR=ON)
+
+Full license texts are provided in the LICENSES/ directory.

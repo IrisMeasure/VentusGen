@@ -1,0 +1,84 @@
+# VentusGen v0.1.0 .toml file
+# Automatically generated from the TurbSim .inp file
+
+["Runtime Options"]
+RandSeed   = 42          # RandSeed1   - First random seed (-2147483648 to 2147483647)
+pRNG       = "RANLUX"    # RandSeed2   - Second random seed (-2147483648 to 2147483647) for intrinsic pRNG, or an alternative pRNG: "RanLux" or "RNSNLW"
+WrBHHTP = true
+WrFHHTP = true
+WrADHH = true
+WrADFF = true
+WrBLFF = true
+WrADTWR = true
+WrHAWCFF = true
+WrFMTFF = true
+WrACT      = false       # Clockwise   - Clockwise rotation looking downwind? (used only for full-field binary files - not necessary for AeroDyn)
+ScaleIEC   = 0           # Scale IEC turbulence models to exact target standard deviation? [0=no additional scaling; 1=use hub scale uniformly; 2=use individual scales]
+
+["Turbine/Model Specifications"]
+NumGrid_Z = 9
+NumGrid_Y = 9
+TimeStep       = 0.05     # Time step [seconds]
+AnalysisTime   = 120      # Length of analysis time series [seconds] (program will add time if necessary: AnalysisTime = MAX(AnalysisTime, UsableTime+GridWidth/MeanHHWS) )
+UsableTime     = "ALL"    # Usable length of output time series [seconds] (program will add GridWidth/MeanHHWS seconds unless UsableTime is "ALL")
+HubHt          = 150.0    # Hub height [m] (should be > 0.5*GridHeight)
+GridHeight     = 290.0    # Grid height [m]
+GridWidth      = 290.0    # Grid width [m] (should be >= 2*(RotorRadius+ShaftLength))
+VFlowAng       = 0.0      # Vertical mean flow (uptilt) angle [degrees]
+HFlowAng       = 0.0      # Horizontal mean flow (skew) angle [degrees]
+
+["Meteorological Boundary Conditions"]
+TurbModel = "NONE"
+UserFile          = "unused"     # Name of the file that contains inputs for user-defined spectra or time series inputs (used only for "USRINP" and "TIMESR" models)
+IECstandard       = 1            # Number of IEC 61400-x standard (x=1,2, or 3 with optional 61400-1 edition number (i.e. "1-Ed2") )
+IECturbc          = "A"          # IEC turbulence characteristic ("A+", "A", "B", "C" or the turbulence intensity in percent) ("KHTEST" option with NWTCUP model, not used for other models)
+IEC_WindType      = "NTM"        # IEC turbulence type ("NTM"=normal, "xETM"=extreme turbulence, "xEWM1"=extreme 1-year wind, "xEWM50"=extreme 50-year wind, where x=wind turbine class 1, 2, or 3)
+ETMc              = "default"    # IEC Extreme Turbulence Model "c" parameter [m/s]
+WindProfileType   = "PL"         # Velocity profile type ("LOG";"PL"=power law;"JET";"H2L"=Log law for TIDAL model;"API";"USR";"TS";"IEC"=PL on rotor disk, LOG elsewhere; or "default")
+ProfileFile       = "unused"     # Name of the file that contains input profiles for WindProfileType="USR" and/or TurbModel="USRVKM" [-]
+RefHt             = 150.0        # Height of the reference velocity (URef) [m]
+URef              = 25           # Mean (total) velocity at the reference height [m/s] (or "default" for JET velocity profile) [must be 1-hr mean for API model; otherwise is the mean over AnalysisTime seconds]
+PLExp             = "default"    # Power law exponent [-] (or "default")
+Z0                = "default"    # Surface roughness length [m] (or "default")
+
+["Non-IEC Meteorological Boundary Conditions"]
+Latitude   = "default"    # Site latitude [degrees] (or "default")
+RICH_NO    = 0.05         # Gradient Richardson number [-]
+UStar      = "default"    # Friction or shear velocity [m/s] (or "default")
+ZI         = "default"    # Mixing layer depth [m] (or "default")
+PC_UW      = "default"    # Hub mean u'w' Reynolds stress [m^2/s^2] (or "default" or "none")
+PC_UV      = "default"    # Hub mean u'v' Reynolds stress [m^2/s^2] (or "default" or "none")
+PC_VW      = "default"    # Hub mean v'w' Reynolds stress [m^2/s^2] (or "default" or "none")
+
+["Spatial Coherence Parameters"]
+SCMod1    = "default"    # u-component coherence model ("GENERAL", "IEC", "API", "NONE", or "default")
+SCMod2    = "default"    # v-component coherence model ("GENERAL", "IEC", "NONE", or "default")
+SCMod3    = "default"    # w-component coherence model ("GENERAL", "IEC", "NONE", or "default")
+InCDec1   = "default"    # u-component coherence parameters for general or IEC models [-, m^-1] (e.g. "10.0 0.3e-3" in quotes) (or "default")
+InCDec2   = "default"    # v-component coherence parameters for general or IEC models [-, m^-1] (e.g. "10.0 0.3e-3" in quotes) (or "default")
+InCDec3   = "default"    # w-component coherence parameters for general or IEC models [-, m^-1] (e.g. "10.0 0.3e-3" in quotes) (or "default")
+CohExp    = "default"    # Coherence exponent for general model [-] (or "default")
+
+["User-Defined Spectra"]
+
+["User-Defined Profile"]
+
+["VentusGen Options"]
+NoiseMode       = "TurbSim"    # Noise construction of the CPSD models; "ExactGaussian" uses exact complex-Gaussian noise. Ignored by the MANN model.
+Parallelism     = 1        # For CPU, this means the number of threads; for CUDA, this means the number of streams. Set to 0 for auto-detection (for CPU, uses all logical cores; for CUDA, uses 4 streams)
+
+["Mann Parameters"]
+# Mann model parameters.
+
+# nx equals the number of time steps of the CPSD-based models; ny and nz equal
+# NumGrid_Y and NumGrid_Z.  Aperiodic_X/Y/Z double the corresponding dimension;
+# doubling in y and z removes periodic artifacts, otherwise the two ends of the
+# field would be identical.
+
+ae            = 0.156    # Spectral scaling factor (αε^{2/3})
+LScale        = 33.6     # For the IEC Mann model this is 0.8 * min(42.0, 0.7 * HubHt), i.e. 33.6 for HubHt >= 60 m
+Gamma         = 3.9      # For the IEC Mann model this is 3.9
+SincThres     = 3.0      # Threshold for the Mann sinc correction at low frequencies
+Aperiodic_X   = false    # Doubles the number of grid points in x
+Aperiodic_Y   = false    # Doubles the number of grid points in y
+Aperiodic_Z   = false    # Doubles the number of grid points in z

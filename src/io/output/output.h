@@ -1,0 +1,6 @@
+#ifndef VENTUSGEN_IO_OUTPUT_OUTPUT_H
+#define VENTUSGEN_IO_OUTPUT_OUTPUT_H
+
+#include "output_manager.h"
+
+#endif // VENTUSGEN_IO_OUTPUT_OUTPUT_H

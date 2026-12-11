@@ -1,0 +1,471 @@
+# Release pipeline for VentusGen Windows x64 builds.
+
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Git ref to build (branch, tag or commit SHA)'
+        required: true
+        default: 'main'
+      version:
+        description: 'Version used in asset names (without the v prefix)'
+        required: true
+        default: '0.1.0'
+      draft_release:
+        description: 'Create a draft GitHub Release (requires a tag ref)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  meta:
+    name: release metadata
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      ref: ${{ steps.meta.outputs.ref }}
+      tag: ${{ steps.meta.outputs.tag }}
+      draft: ${{ steps.meta.outputs.draft }}
+    steps:
+      - name: resolve version and ref
+        id: meta
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_REF: ${{ inputs.ref }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_DRAFT: ${{ inputs.draft_release }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "push" ]; then
+            ref="$REF_NAME"
+            version="${ref#v}"
+            draft="true"
+          else
+            ref="$INPUT_REF"
+            version="$INPUT_VERSION"
+            draft="$INPUT_DRAFT"
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "draft=$draft" >> "$GITHUB_OUTPUT"
+
+  build-msvc:
+    name: build / windows-msvc
+    needs: meta
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1         # v7.0.1
+        with:
+          ref: ${{ needs.meta.outputs.ref }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0     # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: enter MSVC developer environment
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw "no Visual Studio installation with the C++ toolset was found" }
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          Write-Host "using $vcvars"
+          cmd /c "`"$vcvars`" >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') {
+              "$($matches[1])=$($matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            }
+          }
+      - name: toolchain
+        run: |
+          cmake --version
+          where.exe cl
+          python --version
+      - name: restore FetchContent sources
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25     # v5.1.0
+        with:
+          path: build/_deps
+          key: release-deps-${{ runner.os }}-${{ hashFiles('cmake/Dependencies.cmake') }}
+          restore-keys: |
+            release-deps-${{ runner.os }}-
+            deps-${{ runner.os }}-
+      - name: configure
+        run: >
+          cmake -S . -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DBLAS=NONE
+          -DENABLE_UEXPR=OFF
+          -DVENTUSGEN_BUNDLED_DEPS=OFF
+          -DCMAKE_C_COMPILER=cl
+          -DCMAKE_CXX_COMPILER=cl
+      - name: build
+        run: cmake --build build -j 4
+      - name: test
+        run: python tests/run_tests.py --exe build/VentusGen.exe --label release-msvc
+      - name: stage artifact
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item build\VentusGen.exe out\VentusGen.exe
+          $hash = (Get-FileHash -Algorithm SHA256 out\VentusGen.exe).Hash
+          "sha256=$hash" | Out-File out\exe_info.txt -Encoding utf8
+          "bytes=$((Get-Item out\VentusGen.exe).Length)" | Out-File out\exe_info.txt -Append -Encoding utf8
+          & .\out\VentusGen.exe --version | Out-File out\BUILD_INFO.txt -Encoding utf8
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9     # v7.0.2
+        with:
+          name: exe-msvc
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
+
+  build-clang-cl:
+    name: build / windows-clang-cl
+    needs: meta
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1         # v7.0.1
+        with:
+          ref: ${{ needs.meta.outputs.ref }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0     # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: enter MSVC developer environment
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw "no Visual Studio installation with the C++ toolset was found" }
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          Write-Host "using $vcvars"
+          cmd /c "`"$vcvars`" >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') {
+              "$($matches[1])=$($matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            }
+          }
+          # The MSVC STL shipped with VS 18 rejects Clang < 22 (STL1000), so use
+          # the clang-cl installed by Visual Studio, as in ci.yml.
+          $clangcl = Join-Path $vs 'VC\Tools\Llvm\x64\bin\clang-cl.exe'
+          if (-not (Test-Path $clangcl)) { throw "clang-cl from Visual Studio not found: $clangcl" }
+          Write-Host "using $clangcl"
+          "CLANG_CL=$clangcl" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: toolchain
+        run: |
+          cmake --version
+          & $env:CLANG_CL --version
+          python --version
+      - name: restore FetchContent sources
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25     # v5.1.0
+        with:
+          path: build/_deps
+          key: release-deps-${{ runner.os }}-${{ hashFiles('cmake/Dependencies.cmake') }}
+          restore-keys: |
+            release-deps-${{ runner.os }}-
+            deps-${{ runner.os }}-
+      - name: configure
+        run: >
+          cmake -S . -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DBLAS=NONE
+          -DENABLE_UEXPR=OFF
+          -DVENTUSGEN_BUNDLED_DEPS=OFF
+          -DCMAKE_C_COMPILER="$env:CLANG_CL"
+          -DCMAKE_CXX_COMPILER="$env:CLANG_CL"
+      - name: build
+        run: cmake --build build -j 4
+      - name: test
+        run: python tests/run_tests.py --exe build/VentusGen.exe --label release-clang-cl
+      - name: stage artifact
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item build\VentusGen.exe out\VentusGen.exe
+          $hash = (Get-FileHash -Algorithm SHA256 out\VentusGen.exe).Hash
+          "sha256=$hash" | Out-File out\exe_info.txt -Encoding utf8
+          "bytes=$((Get-Item out\VentusGen.exe).Length)" | Out-File out\exe_info.txt -Append -Encoding utf8
+          & .\out\VentusGen.exe --version | Out-File out\BUILD_INFO.txt -Encoding utf8
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9     # v7.0.2
+        with:
+          name: exe-clang-cl
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
+
+  build-clang-cl-avx512:
+    name: build / windows-clang-cl-avx512
+    needs: meta
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1         # v7.0.1
+        with:
+          ref: ${{ needs.meta.outputs.ref }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0     # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: enter MSVC developer environment
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw "no Visual Studio installation with the C++ toolset was found" }
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          Write-Host "using $vcvars"
+          cmd /c "`"$vcvars`" >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') {
+              "$($matches[1])=$($matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            }
+          }
+          $clangcl = Join-Path $vs 'VC\Tools\Llvm\x64\bin\clang-cl.exe'
+          if (-not (Test-Path $clangcl)) { throw "clang-cl from Visual Studio not found: $clangcl" }
+          Write-Host "using $clangcl"
+          "CLANG_CL=$clangcl" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: toolchain
+        run: |
+          cmake --version
+          & $env:CLANG_CL --version
+          python --version
+      - name: restore FetchContent sources
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25     # v5.1.0
+        with:
+          path: build/_deps
+          key: release-deps-${{ runner.os }}-${{ hashFiles('cmake/Dependencies.cmake') }}
+          restore-keys: |
+            release-deps-${{ runner.os }}-
+            deps-${{ runner.os }}-
+      - name: configure
+        run: >
+          cmake -S . -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DBLAS=NONE
+          -DENABLE_UEXPR=OFF
+          -DVENTUSGEN_BUNDLED_DEPS=OFF
+          -DCMAKE_C_COMPILER="$env:CLANG_CL"
+          -DCMAKE_CXX_COMPILER="$env:CLANG_CL"
+          -DENABLE_AVX512=ON
+      - name: build
+        run: cmake --build build -j 4
+      - name: test (skipped when the runner CPU has no AVX-512)
+        shell: pwsh
+        run: |
+          $supported = $false
+          try { $supported = [System.Runtime.Intrinsics.X86.Avx512F]::IsSupported } catch { $supported = $false }
+          if (-not $supported) {
+            Write-Host "::warning title=AVX-512::runner CPU has no AVX-512; binary built, tests run on the release machine"
+            exit 0
+          }
+          & .\build\VentusGen.exe --version
+          python tests/run_tests.py --exe build/VentusGen.exe --label release-avx512
+          if ($LASTEXITCODE -ne 0) { throw "tests failed" }
+      - name: stage artifact
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item build\VentusGen.exe out\VentusGen.exe
+          $hash = (Get-FileHash -Algorithm SHA256 out\VentusGen.exe).Hash
+          "sha256=$hash" | Out-File out\exe_info.txt -Encoding utf8
+          "bytes=$((Get-Item out\VentusGen.exe).Length)" | Out-File out\exe_info.txt -Append -Encoding utf8
+          & .\out\VentusGen.exe --version | Out-File out\BUILD_INFO.txt -Encoding utf8
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9     # v7.0.2
+        with:
+          name: exe-clang-cl-avx512
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
+
+  build-cuda12:
+    name: build / cuda12.9
+    needs: meta
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1         # v7.0.1
+        with:
+          ref: ${{ needs.meta.outputs.ref }}
+      - name: enter MSVC developer environment
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw "no Visual Studio installation with the C++ toolset was found" }
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          Write-Host "using $vcvars"
+          cmd /c "`"$vcvars`" >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') {
+              "$($matches[1])=$($matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            }
+          }
+      - uses: ./.github/actions/setup-cuda
+        with:
+          version: '12.9'
+      - name: configure and build
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:CUDA_PATH\bin;$env:PATH"
+          cmake --preset win-msvc-cuda12 -B cmake-build-cuda12-ci
+          cmake --build cmake-build-cuda12-ci -j 4
+      - name: smoke test
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:CUDA_PATH\bin;$env:PATH"
+          & .\cmake-build-cuda12-ci\VentusGen.exe --version
+      - name: stage artifact
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:CUDA_PATH\bin;$env:PATH"
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item cmake-build-cuda12-ci\VentusGen.exe out\VentusGen.exe
+          $hash = (Get-FileHash -Algorithm SHA256 out\VentusGen.exe).Hash
+          "sha256=$hash" | Out-File out\exe_info.txt -Encoding utf8
+          "bytes=$((Get-Item out\VentusGen.exe).Length)" | Out-File out\exe_info.txt -Append -Encoding utf8
+          & .\out\VentusGen.exe --version | Out-File out\BUILD_INFO.txt -Encoding utf8
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9     # v7.0.2
+        with:
+          name: exe-cuda12
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
+
+  build-cuda134:
+    name: build / cuda13.4
+    needs: meta
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1         # v7.0.1
+        with:
+          ref: ${{ needs.meta.outputs.ref }}
+      - name: enter MSVC developer environment
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw "no Visual Studio installation with the C++ toolset was found" }
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          Write-Host "using $vcvars"
+          cmd /c "`"$vcvars`" >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') {
+              "$($matches[1])=$($matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            }
+          }
+      - uses: ./.github/actions/setup-cuda
+        with:
+          version: '13.4'
+      - name: configure and build (compile only, hosted runner has no GPU)
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:CUDA_PATH\bin;$env:PATH"
+          cmake --preset win-msvc-cuda134 -B cmake-build-cuda134-ci
+          cmake --build cmake-build-cuda134-ci -j 4
+      - name: stage artifact
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item cmake-build-cuda134-ci\VentusGen.exe out\VentusGen.exe
+          $hash = (Get-FileHash -Algorithm SHA256 out\VentusGen.exe).Hash
+          "sha256=$hash" | Out-File out\exe_info.txt -Encoding utf8
+          "bytes=$((Get-Item out\VentusGen.exe).Length)" | Out-File out\exe_info.txt -Append -Encoding utf8
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9     # v7.0.2
+        with:
+          name: exe-cuda134
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
+
+  package:
+    name: package and draft release
+    needs: [meta, build-msvc, build-clang-cl, build-clang-cl-avx512, build-cuda12, build-cuda134]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1         # v7.0.1
+        with:
+          ref: ${{ needs.meta.outputs.ref }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0     # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: resolve commit
+        id: commit
+        shell: bash
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: download executables
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: gh run download "$RUN_ID" -D artifacts
+      - name: verify downloaded executables
+        shell: bash
+        run: |
+          set -euo pipefail
+          for variant in msvc clang-cl clang-cl-avx512 cuda12 cuda134; do
+            info="artifacts/exe-$variant/exe_info.txt"
+            # Get-FileHash (PowerShell) writes uppercase hex; sha256sum writes lowercase.
+            expected=$(sed -n 's/^sha256=//p' "$info" | tr -d '\r' | tr 'A-F' 'a-f')
+            actual=$(sha256sum "artifacts/exe-$variant/VentusGen.exe" | cut -d' ' -f1 | tr 'A-F' 'a-f')
+            if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then
+              echo "hash mismatch for $variant: expected '$expected', got '$actual'" >&2
+              exit 1
+            fi
+            echo "$variant ok ($actual)"
+          done
+      - name: package
+        shell: bash
+        run: |
+          python tools/package_release.py \
+            --version "${{ needs.meta.outputs.version }}" \
+            --commit "${{ steps.commit.outputs.sha }}" \
+            --out dist \
+            --exe msvc=artifacts/exe-msvc/VentusGen.exe \
+            --exe clang-cl=artifacts/exe-clang-cl/VentusGen.exe \
+            --exe clang-cl-avx512=artifacts/exe-clang-cl-avx512/VentusGen.exe \
+            --exe cuda12=artifacts/exe-cuda12/VentusGen.exe \
+            --exe cuda134=artifacts/exe-cuda134/VentusGen.exe \
+            --notes-out dist/release-body.md
+      - name: verify sidecars
+        shell: bash
+        run: cd dist && sha256sum -c ./*.sha256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9     # v7.0.2
+        with:
+          name: release-zips-${{ needs.meta.outputs.version }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+      - name: create or update draft release
+        if: needs.meta.outputs.draft == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.meta.outputs.tag }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            is_draft=$(gh release view "$TAG" --json isDraft -q .isDraft)
+            if [ "$is_draft" != "true" ]; then
+              echo "release $TAG exists and is not a draft; refusing to modify it" >&2
+              exit 1
+            fi
+            gh release upload "$TAG" dist/*.zip --clobber
+          else
+            gh release create "$TAG" dist/*.zip \
+              --draft --verify-tag --title "VentusGen $VERSION" \
+              --notes-file dist/release-body.md
+          fi

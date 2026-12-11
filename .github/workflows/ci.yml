@@ -1,0 +1,455 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - 'tmp/**'
+      - 'trash/**'
+      - 'tests/_tmp/**'
+      - '**/*.md'
+  schedule:
+    - cron: '0 3 * * 1'   # Mondays 03:00 UTC  -> Windows MSVC
+    - cron: '0 4 1 * *'   # 1st of month 04:00 UTC -> macOS
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      jobs:
+        description: 'Which job(s) to run'
+        type: choice
+        options: [all, gnu-linux-clang, gnu-linux-gcc, gnu-linux-asan, windows-clang-cl, windows-msvc, cuda12, cuda134, macos]
+        default: all
+
+permissions:
+  contents: read
+  actions: read   # the daily gate lists earlier runs of this workflow
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: first successful run of the UTC day
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      proceed: ${{ steps.check.outputs.proceed }}
+    steps:
+      - name: count today's successful runs
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" != "push" ]; then
+            echo "proceed=true" >> "$GITHUB_OUTPUT"
+            echo "non-push event: always proceed"
+            exit 0
+          fi
+          today="$(date -u +%F)"
+          if ! count="$(gh api \
+              "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?created=>=${today}&per_page=100" \
+              --jq "[.workflow_runs[] | select(.id != ${{ github.run_id }} and .conclusion == \"success\")] | length")"; then
+            echo "warning: could not query earlier runs, proceeding (fail-open)"
+            echo "proceed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "UTC day=${today} earlier_successful_runs=${count}"
+          if [ "${count}" = "0" ]; then
+            echo "proceed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "proceed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  gnu-linux-clang:
+    name: GNU/Linux / clang
+    needs: gate
+    if: >-
+      needs.gate.outputs.proceed == 'true' &&
+      (github.event_name == 'push' ||
+       github.event_name == 'release' ||
+       (github.event_name == 'workflow_dispatch' &&
+        (inputs.jobs == 'all' || inputs.jobs == 'gnu-linux-clang')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1         # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0     # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: toolchain
+        run: |
+          cmake --version
+          clang++ --version
+          python --version
+      - name: configure
+        run: >
+          cmake -S . -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DBLAS=NONE
+          -DENABLE_UEXPR=OFF
+          -DVENTUSGEN_BUNDLED_DEPS=OFF
+          -DCMAKE_C_COMPILER=clang
+          -DCMAKE_CXX_COMPILER=clang++
+      - name: build
+        run: cmake --build build -j 4
+      - name: test
+        run: python tests/run_tests.py --exe build/VentusGen --label gnu-linux-clang
+
+  gnu-linux-gcc:
+    name: GNU/Linux / GCC
+    needs: gate
+    if: >-
+      needs.gate.outputs.proceed == 'true' &&
+      (github.event_name == 'push' ||
+       github.event_name == 'release' ||
+       (github.event_name == 'workflow_dispatch' &&
+        (inputs.jobs == 'all' || inputs.jobs == 'gnu-linux-gcc')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1         # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0     # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: toolchain
+        run: |
+          cmake --version
+          g++ --version
+          python --version
+      - name: configure
+        run: cmake --preset gnu-linux-gcc
+      - name: build
+        run: cmake --build cmake-build-gnu-linux-gcc -j 4
+      - name: test
+        run: python tests/run_tests.py --exe cmake-build-gnu-linux-gcc/VentusGen --label gnu-linux-gcc
+
+  windows-clang-cl:
+    name: Windows / clang-cl
+    needs: gate
+    if: >-
+      needs.gate.outputs.proceed == 'true' &&
+      (github.event_name == 'push' ||
+       github.event_name == 'release' ||
+       (github.event_name == 'workflow_dispatch' &&
+        (inputs.jobs == 'all' || inputs.jobs == 'windows-clang-cl')))
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1         # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0     # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: enter MSVC developer environment
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw "no Visual Studio installation with the C++ toolset was found" }
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          Write-Host "using $vcvars"
+          cmd /c "`"$vcvars`" >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') {
+              "$($matches[1])=$($matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            }
+          }
+          # The MSVC STL shipped with VS 18 rejects Clang < 22 (yvals_core.h,
+          # STL1000), while the standalone LLVM preinstalled on the image is
+          # 20.x.  Use the clang-cl installed by Visual Studio, which matches
+          # the local development baseline.
+          $clangcl = Join-Path $vs 'VC\Tools\Llvm\x64\bin\clang-cl.exe'
+          if (-not (Test-Path $clangcl)) { throw "clang-cl from Visual Studio not found: $clangcl" }
+          Write-Host "using $clangcl"
+          "CLANG_CL=$clangcl" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: toolchain
+        run: |
+          cmake --version
+          & $env:CLANG_CL --version
+          python --version
+      - name: restore FetchContent sources
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25     # v5.1.0
+        with:
+          path: build/_deps
+          key: deps-${{ runner.os }}-${{ hashFiles('cmake/Dependencies.cmake') }}
+          restore-keys: |
+            deps-${{ runner.os }}-
+      - name: configure
+        run: >
+          cmake -S . -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DBLAS=NONE
+          -DENABLE_UEXPR=OFF
+          -DVENTUSGEN_BUNDLED_DEPS=OFF
+          -DCMAKE_C_COMPILER="$env:CLANG_CL"
+          -DCMAKE_CXX_COMPILER="$env:CLANG_CL"
+      - name: build
+        run: cmake --build build -j 4
+      - name: test
+        run: python tests/run_tests.py --exe build/VentusGen.exe --label windows-clang-cl
+
+  windows-msvc:
+    name: Windows / MSVC
+    needs: gate
+    if: >-
+      needs.gate.outputs.proceed == 'true' &&
+      (github.event_name == 'release' ||
+       (github.event_name == 'schedule' && github.event.schedule == '0 3 * * 1') ||
+       (github.event_name == 'workflow_dispatch' &&
+        (inputs.jobs == 'all' || inputs.jobs == 'windows-msvc')))
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1         # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0     # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: enter MSVC developer environment
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw "no Visual Studio installation with the C++ toolset was found" }
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          Write-Host "using $vcvars"
+          cmd /c "`"$vcvars`" >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') {
+              "$($matches[1])=$($matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            }
+          }
+      - name: toolchain
+        run: |
+          cmake --version
+          where.exe cl
+          python --version
+      - name: restore FetchContent sources
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25     # v5.1.0
+        with:
+          path: build/_deps
+          key: deps-${{ runner.os }}-${{ hashFiles('cmake/Dependencies.cmake') }}
+          restore-keys: |
+            deps-${{ runner.os }}-
+      - name: configure
+        run: >
+          cmake -S . -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DBLAS=NONE
+          -DENABLE_UEXPR=OFF
+          -DVENTUSGEN_BUNDLED_DEPS=OFF
+          -DCMAKE_C_COMPILER=cl
+          -DCMAKE_CXX_COMPILER=cl
+      - name: build
+        run: cmake --build build -j 4
+      - name: test
+        run: python tests/run_tests.py --exe build/VentusGen.exe --label windows-msvc
+
+  cuda12-release:
+    name: CUDA 12.9 / VS2022 (hosted build)
+    needs: gate
+    if: >-
+      needs.gate.outputs.proceed == 'true' &&
+      (github.event_name == 'release' ||
+       (github.event_name == 'workflow_dispatch' &&
+        (inputs.jobs == 'all' || inputs.jobs == 'cuda12')))
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1         # v7.0.1
+      - name: enter MSVC developer environment
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw "no Visual Studio installation with the C++ toolset was found" }
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          Write-Host "using $vcvars"
+          cmd /c "`"$vcvars`" >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') {
+              "$($matches[1])=$($matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            }
+          }
+      - uses: ./.github/actions/setup-cuda
+        with:
+          version: '12.9'
+      - name: configure and build
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:CUDA_PATH\bin;$env:PATH"
+          cmake --preset win-msvc-cuda12 -B cmake-build-cuda12-ci
+          cmake --build cmake-build-cuda12-ci -j 4
+      - name: smoke test
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:CUDA_PATH\bin;$env:PATH"
+          & .\cmake-build-cuda12-ci\VentusGen.exe --version
+          & .\cmake-build-cuda12-ci\VentusGen.exe --version | Out-File cmake-build-cuda12-ci\BUILD_INFO.txt -Encoding utf8
+          (Get-FileHash .\cmake-build-cuda12-ci\VentusGen.exe -Algorithm SHA256).Hash |
+            Out-File cmake-build-cuda12-ci\BUILD_INFO.txt -Append -Encoding utf8
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9     # v7.0.2
+        with:
+          name: VentusGen-cuda12.9-${{ github.sha }}
+          path: |
+            cmake-build-cuda12-ci/VentusGen.exe
+            cmake-build-cuda12-ci/BUILD_INFO.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  cuda134-release:
+    name: CUDA 13.4 / VS2026 (hosted compile-only)
+    needs: gate
+    if: >-
+      needs.gate.outputs.proceed == 'true' &&
+      (github.event_name == 'release' ||
+       (github.event_name == 'workflow_dispatch' &&
+        (inputs.jobs == 'all' || inputs.jobs == 'cuda134')))
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1         # v7.0.1
+      - name: enter MSVC developer environment
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw "no Visual Studio installation with the C++ toolset was found" }
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          Write-Host "using $vcvars"
+          cmd /c "`"$vcvars`" >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') {
+              "$($matches[1])=$($matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            }
+          }
+      - uses: ./.github/actions/setup-cuda
+        with:
+          version: '13.4'
+      - name: configure and build
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:CUDA_PATH\bin;$env:PATH"
+          cmake --preset win-msvc-cuda134 -B cmake-build-cuda134-ci
+          cmake --build cmake-build-cuda134-ci -j 4
+      - name: record build info
+        shell: pwsh
+        run: |
+          $exe = '.\cmake-build-cuda134-ci\VentusGen.exe'
+          if (-not (Test-Path $exe)) { throw "missing $exe" }
+          $info = 'cmake-build-cuda134-ci\BUILD_INFO.txt'
+          "exe=$exe" | Out-File $info -Encoding utf8
+          "bytes=$((Get-Item $exe).Length)" | Out-File $info -Append -Encoding utf8
+          "sha256=$((Get-FileHash $exe -Algorithm SHA256).Hash)" | Out-File $info -Append -Encoding utf8
+          "note=CUDA 13.x hybrid runtime requires an NVIDIA driver; not executed on the hosted runner." | Out-File $info -Append -Encoding utf8
+          cmake --version | Select-Object -First 1 | Out-File $info -Append -Encoding utf8
+          & "$env:CUDA_PATH\bin\nvcc.exe" --version | Out-File $info -Append -Encoding utf8
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9     # v7.0.2
+        with:
+          name: VentusGen-cuda13.4-${{ github.sha }}
+          path: |
+            cmake-build-cuda134-ci/VentusGen.exe
+            cmake-build-cuda134-ci/BUILD_INFO.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  macos-appleclang:
+    name: macOS / AppleClang
+    needs: gate
+    if: >-
+      needs.gate.outputs.proceed == 'true' &&
+      (github.event_name == 'release' ||
+       (github.event_name == 'schedule' && github.event.schedule == '0 4 1 * *') ||
+       (github.event_name == 'workflow_dispatch' &&
+        (inputs.jobs == 'all' || inputs.jobs == 'macos')))
+    # macos-26 is arm64 and ships Xcode 26 / AppleClang 21.  The older
+    # macos-15 image (Xcode 16.4 / AppleClang 16) lacks std::jthread and
+    # floating-point std::from_chars, so the sources do not build there.
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1         # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0     # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: toolchain
+        run: |
+          cmake --version
+          clang++ --version
+          python --version
+      - name: restore FetchContent sources
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25     # v5.1.0
+        with:
+          path: build/_deps
+          key: deps-${{ runner.os }}-${{ hashFiles('cmake/Dependencies.cmake') }}
+          restore-keys: |
+            deps-${{ runner.os }}-
+      - name: configure
+        run: >
+          cmake -S . -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DBLAS=ACCELERATE
+          -DENABLE_UEXPR=OFF
+          -DVENTUSGEN_BUNDLED_DEPS=OFF
+          -DCMAKE_C_COMPILER=clang
+          -DCMAKE_CXX_COMPILER=clang++
+      - name: build
+        run: cmake --build build -j 4
+      - name: test
+        run: python tests/run_tests.py --exe build/VentusGen --label macos-appleclang
+
+  gnu-linux-asan:
+    name: GNU/Linux / clang ASan+UBSan
+    needs: gate
+    if: >-
+      needs.gate.outputs.proceed == 'true' &&
+      (github.event_name == 'release' ||
+       (github.event_name == 'schedule' && github.event.schedule == '0 3 * * 1') ||
+       (github.event_name == 'workflow_dispatch' &&
+        (inputs.jobs == 'all' || inputs.jobs == 'gnu-linux-asan')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      ASAN_OPTIONS: detect_leaks=0
+      UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1         # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0     # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: toolchain
+        run: |
+          cmake --version
+          clang++ --version
+          python --version
+      - name: ensure the ASan runtime is available
+        run: |
+          runtime_dir="$(clang -print-runtime-dir)"
+          if ls "$runtime_dir"/libclang_rt.asan*.so >/dev/null 2>&1; then
+            echo "ASan runtime present in $runtime_dir"
+          else
+            echo "ASan runtime missing in $runtime_dir; installing compiler-rt"
+            sudo apt-get update -qq
+            sudo apt-get install -y "libclang-rt-$(clang -dumpversion | cut -d. -f1)-dev"
+          fi
+      - name: restore FetchContent sources
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25     # v5.1.0
+        with:
+          path: build/_deps
+          key: deps-${{ runner.os }}-${{ hashFiles('cmake/Dependencies.cmake') }}
+          restore-keys: |
+            deps-${{ runner.os }}-
+      - name: configure
+        run: >
+          cmake -S . -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          -DBLAS=NONE
+          -DENABLE_UEXPR=OFF
+          -DVENTUSGEN_BUNDLED_DEPS=OFF
+          -DCMAKE_C_COMPILER=clang
+          -DCMAKE_CXX_COMPILER=clang++
+          -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+          -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+          -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+      - name: build
+        run: cmake --build build -j 4
+      - name: test
+        run: python tests/run_tests.py --exe build/VentusGen --label gnu-linux-asan

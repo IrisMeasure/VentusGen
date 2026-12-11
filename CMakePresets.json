@@ -1,0 +1,299 @@
+{
+  "version": 4,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 25,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/cmake-build-${presetName}",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "BLAS": "NONE",
+        "ENABLE_UEXPR": "OFF",
+        "ENABLE_AVX512": "OFF"
+      }
+    },
+    {
+      "name": "win-msvc",
+      "inherits": "base",
+      "displayName": "MSVC (AVX2)",
+      "description": "Requires an x64 Visual Studio developer environment (INCLUDE/LIB set by vcvars64).",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "cl",
+        "CMAKE_CXX_COMPILER": "cl",
+        "ENABLE_CUDA": "OFF"
+      }
+    },
+    {
+      "name": "win-msvc-double",
+      "inherits": "win-msvc",
+      "displayName": "MSVC (AVX2, double)",
+      "description": "Verification/developer build: USE_DOUBLE=ON with the CPU backend. 0.1.0 release binaries are single precision; CUDA is unavailable in this configuration (configure fails if ENABLE_CUDA=ON).",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "cacheVariables": {
+        "USE_DOUBLE": "ON"
+      }
+    },
+    {
+      "name": "win-clang-cl",
+      "inherits": "base",
+      "displayName": "clang-cl (AVX2)",
+      "description": "clang-cl must be on PATH; x64 MSVC headers come from the same developer environment.",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang-cl",
+        "CMAKE_CXX_COMPILER": "clang-cl",
+        "ENABLE_CUDA": "OFF"
+      }
+    },
+    {
+      "name": "win-clang-cl-double",
+      "inherits": "win-clang-cl",
+      "displayName": "clang-cl (AVX2, double)",
+      "description": "Verification/developer build: USE_DOUBLE=ON with clang-cl and the CPU backend. 0.1.0 release binaries are single precision.",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "cacheVariables": {
+        "USE_DOUBLE": "ON"
+      }
+    },
+    {
+      "name": "win-clang-cl-avx512",
+      "inherits": "win-clang-cl",
+      "displayName": "clang-cl (AVX-512)",
+      "description": "AVX-512 build (F/DQ/BW/VL). Requires an AVX-512 capable CPU (Zen 4/5, Ice Lake+, Sapphire Rapids); not Alder/Raptor Lake.",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "cacheVariables": {
+        "ENABLE_AVX512": "ON"
+      }
+    },
+    {
+      "name": "win-clang-cl-avx512-double",
+      "inherits": "win-clang-cl-avx512",
+      "displayName": "clang-cl (AVX-512, double)",
+      "description": "Verification/developer build: USE_DOUBLE=ON + AVX-512 (F/DQ/BW/VL); requires an AVX-512 capable CPU. 0.1.0 release binaries are single precision.",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "cacheVariables": {
+        "USE_DOUBLE": "ON"
+      }
+    },
+    {
+      "name": "win-msvc-cuda",
+      "inherits": "base",
+      "displayName": "MSVC + CUDA 13.x",
+      "description": "Dev build: nvcc from $env{CUDA_PATH} with the x64 MSVC host compiler. 0.1.0 release uses win-msvc-cuda12 (CUDA 12.9 + VS 2022, fixed SM list).",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "cl",
+        "CMAKE_CXX_COMPILER": "cl",
+        "CMAKE_CUDA_COMPILER": "$env{CUDA_PATH}/bin/nvcc.exe",
+        "ENABLE_CUDA": "ON",
+        "VENTUSGEN_CUDA_ARCHITECTURES": "native"
+      }
+    },
+    {
+      "name": "win-msvc-cuda12",
+      "inherits": "win-msvc-cuda",
+      "displayName": "MSVC 2022 + CUDA 12.9",
+      "description": "Requires a Visual Studio 2022 x64 Native Tools shell (MSVC 19.44) and CUDA 12.9 in %CUDA_PATH_V12_9%. Fixed SM list for release; do not use 'native'.",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "binaryDir": "${sourceDir}/cmake-build-cuda12",
+      "cacheVariables": {
+        "CMAKE_CUDA_COMPILER": "$env{CUDA_PATH_V12_9}/bin/nvcc.exe",
+        "ENABLE_AVX512": "OFF",
+        "VENTUSGEN_CUDA_ARCHITECTURES": "75;80;86;89;90;100;120"
+      }
+    },
+    {
+      "name": "win-msvc-cuda134",
+      "inherits": "win-msvc-cuda",
+      "displayName": "MSVC 2026 + CUDA 13.4",
+      "description": "CI/release build: CUDA 13.4 (CUDA_PATH_V13_4) + VS 2026; fixed SM list. Compilation does not need a GPU.",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "binaryDir": "${sourceDir}/cmake-build-cuda134",
+      "cacheVariables": {
+        "CMAKE_CUDA_COMPILER": "$env{CUDA_PATH_V13_4}/bin/nvcc.exe",
+        "ENABLE_AVX512": "OFF",
+        "VENTUSGEN_CUDA_ARCHITECTURES": "75;80;86;89;90;100;120"
+      }
+    },
+    {
+      "name": "gnu-linux-clang",
+      "inherits": "base",
+      "displayName": "clang (AVX2)",
+      "description": "GNU/Linux CI-only / best-effort; mirrors .github/workflows/ci.yml gnu-linux-clang. Not a supported release platform.",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      },
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "ENABLE_CUDA": "OFF",
+        "VENTUSGEN_BUNDLED_DEPS": "OFF"
+      }
+    },
+    {
+      "name": "gnu-linux-clang-double",
+      "inherits": "gnu-linux-clang",
+      "displayName": "clang (AVX2, double)",
+      "description": "CI/verification build: USE_DOUBLE=ON with clang on GNU/Linux. Not a supported release platform; no binary is published.",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      },
+      "cacheVariables": {
+        "USE_DOUBLE": "ON"
+      }
+    },
+    {
+      "name": "gnu-linux-gcc",
+      "inherits": "gnu-linux-clang",
+      "displayName": "GCC (AVX2)",
+      "description": "GNU/Linux CI-only; mirrors the gnu-linux-gcc job. Not a supported release platform.",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      },
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "gcc",
+        "CMAKE_CXX_COMPILER": "g++"
+      }
+    },
+    {
+      "name": "gnu-linux-gcc-double",
+      "inherits": "gnu-linux-gcc",
+      "displayName": "GCC (AVX2, double)",
+      "description": "CI/verification build: USE_DOUBLE=ON with GCC on GNU/Linux. Not a supported release platform; no binary is published.",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      },
+      "cacheVariables": {
+        "USE_DOUBLE": "ON"
+      }
+    },
+    {
+      "name": "gnu-linux-asan",
+      "inherits": "gnu-linux-clang",
+      "displayName": "clang ASan+UBSan",
+      "description": "Mirrors .github/workflows/ci.yml gnu-linux-asan; set ASAN_OPTIONS=detect_leaks=0 at runtime.",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      },
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_C_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer",
+        "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer",
+        "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined"
+      }
+    },
+    {
+      "name": "mac-clang",
+      "inherits": "base",
+      "displayName": "clang",
+      "description": "Uses the clang++ found on PATH (e.g. Homebrew LLVM) with the Apple Accelerate BLAS backend.",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      },
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "ENABLE_CUDA": "OFF",
+        "BLAS": "ACCELERATE"
+      }
+    },
+    {
+      "name": "mac-clang-double",
+      "inherits": "mac-clang",
+      "displayName": "clang (double)",
+      "description": "Verification/developer build: USE_DOUBLE=ON with the clang++ on PATH and the Accelerate BLAS backend. No macOS release binary is published.",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      },
+      "cacheVariables": {
+        "USE_DOUBLE": "ON"
+      }
+    },
+    {
+      "name": "mac-appleclang",
+      "inherits": "base",
+      "displayName": "AppleClang",
+      "description": "Lets CMake pick the default AppleClang toolchain (/usr/bin/clang++) with Accelerate BLAS.",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      },
+      "cacheVariables": {
+        "ENABLE_CUDA": "OFF",
+        "BLAS": "ACCELERATE"
+      }
+    },
+    {
+      "name": "mac-appleclang-double",
+      "inherits": "mac-appleclang",
+      "displayName": "AppleClang (double)",
+      "description": "Verification/developer build: USE_DOUBLE=ON with the default AppleClang toolchain and the Accelerate BLAS backend. No macOS release binary is published.",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      },
+      "cacheVariables": {
+        "USE_DOUBLE": "ON"
+      }
+    }
+  ]
+}

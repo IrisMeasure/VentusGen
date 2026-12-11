@@ -1,0 +1,96 @@
+# VentusGen v0.1.0 .toml file
+# Example: user-defined spectrum (USRINP) + user-defined profile (USR).
+# The referenced CSV files live next to this file:
+#   spectrum.csv : Frequency [Hz], u, v, w  PSD [(m/s)^2/Hz]
+#   profile.csv  : z [m], u [m/s], wind_dir [deg]
+# NumUSRf data rows are used from spectrum.csv (sorted by frequency before use);
+# NumUSRz rows from profile.csv.
+
+["Runtime Options"]
+RandSeed    = 42           # Random seed (-2^63 to 2^63 - 1)
+pRNG        = "RANLUX"     # pRNG: "RANLUX" or "XOSHIRO256pp"
+WrBHHTP     = false        # Output hub-height turbulence parameters in binary form? (Generates RootName.bin)
+WrFHHTP     = false        # Output hub-height turbulence parameters in formatted form? (Generates RootName.dat)
+WrADHH      = false        # Output hub-height time-series data in AeroDyn form? (Generates RootName.hh)
+WrADFF      = true         # Output full-field time-series data in TurbSim/AeroDyn form? (Generates RootName.bts)
+WrBLFF      = false        # Output full-field time-series data in BLADED/AeroDyn form? (Generates RootName.wnd)
+WrADTWR     = false        # Output tower time-series data? (Generates RootName.twr)
+WrHAWCFF    = false        # Output full-field time-series data in HAWC form? (Generates RootName.hawc)
+WrFMTFF     = false        # Output full-field time-series data in formatted form? (Generates RootName.u/.v/.w)
+ScaleIEC    = 0            # Scale IEC turbulence models to exact target standard deviation? [0/1/2]
+
+["Turbine/Model Specifications"]
+NumGrid_Z      = 9        # Vertical grid-point matrix dimension
+NumGrid_Y      = 9        # Horizontal grid-point matrix dimension
+TimeStep       = 0.05     # Time step [seconds]
+AnalysisTime   = 120      # Length of analysis time series [seconds]
+UsableTime     = "ALL"    # Usable length of output time series [seconds]
+HubHt          = 150.0    # Hub height [m]
+GridHeight     = 290.0    # Grid height [m]
+GridWidth      = 290.0    # Grid width [m]
+VFlowAng       = 0.0      # Vertical mean flow (uptilt) angle [degrees]
+HFlowAng       = 0.0      # Horizontal mean flow (skew) angle [degrees]
+
+["Meteorological Boundary Conditions"]
+TurbModel         = "USRINP"      # Turbulence model; USRINP reads the spectrum from UserFile
+UserFile          = "spectrum.csv" # User-defined spectrum file (one row per frequency)
+IECstandard       = 1             # IEC 61400-x standard (unused for USRINP)
+IECturbc          = "A"           # IEC turbulence characteristic (unused for USRINP)
+IEC_WindType      = "NTM"         # IEC turbulence type (unused for USRINP)
+ETMc              = "default"     # IEC ETM parameter (unused for USRINP)
+WindProfileType   = "USR"         # User-defined profile, read from ProfileFile
+ProfileFile       = "profile.csv" # z, u, wind_dir
+RefHt             = 150.0         # Reference height [m]
+URef              = 24.2          # Mean wind speed at RefHt [m/s]
+PLExp             = "default"     # Power law exponent (unused for USR)
+Z0                = "default"     # Surface roughness length [m] (unused for USR)
+
+["Non-IEC Meteorological Boundary Conditions"]
+Latitude   = "default"
+RICH_NO    = 0.05
+UStar      = "default"
+ZI         = "default"
+PC_UW      = "default"
+PC_UV      = "default"
+PC_VW      = "default"
+
+["Spatial Coherence Parameters"]
+SCMod1    = "default"
+SCMod2    = "default"
+SCMod3    = "default"
+InCDec1   = "default"
+InCDec2   = "default"
+InCDec3   = "default"
+CohExp    = "default"
+
+["User-Defined Spectra"]
+NumUSRf    = 1000    # Number of data rows in spectrum.csv
+SpecScale1 = 1.0      # Multiplier applied to the u-component PSD
+SpecScale2 = 1.0      # Multiplier applied to the v-component PSD
+SpecScale3 = 1.0      # Multiplier applied to the w-component PSD
+
+["User-Defined Profile"]
+NumUSRz    = 9        # Number of data rows in profile.csv
+StdScale1 = 1.0       # Multiplier applied to the u-component standard deviation
+StdScale2 = 1.0       # Multiplier applied to the v-component standard deviation
+StdScale3 = 1.0       # Multiplier applied to the w-component standard deviation
+
+["VentusGen Options"]
+NoiseMode       = "TurbSim"    # Noise construction of the CPSD models; "ExactGaussian" uses exact complex-Gaussian noise. Ignored by the MANN model.
+Parallelism     = 1
+
+["Mann Parameters"]
+# Mann model parameters.
+
+# nx equals the number of time steps of the CPSD-based models; ny and nz equal
+# NumGrid_Y and NumGrid_Z.  Aperiodic_X/Y/Z double the corresponding dimension;
+# doubling in y and z removes periodic artifacts, otherwise the two ends of the
+# field would be identical.
+
+ae            = 0.156
+LScale        = 33.6
+Gamma         = 3.9
+SincThres     = 3.0
+Aperiodic_X   = false
+Aperiodic_Y   = true
+Aperiodic_Z   = true
