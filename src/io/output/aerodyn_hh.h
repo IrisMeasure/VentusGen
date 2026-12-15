@@ -5,17 +5,19 @@
 #define VENTUSGEN_IO_OUTPUT_AERODYN_HH_H
 
 
+#include <cassert>
 #include <cmath>
 #include <fstream>
 #include <cstdint>
+#include <optional>
 
 #include <Eigen/Dense>
 #include <fmt/chrono.h>
 
 #include "output_context.h"
-#include "../input/input_parameters.h"
 #include "../../core/aliases.h"
-#include "../../process/iec_common.h"
+#include "../../resolver/iec.h"
+#include "../../process/conditioning/affine.h"
 #include "../../process/grid/grid_topology.h"
 #include "../../process/grid/velocity_layout.h"
 #include "../../process/grid/spectral_grid.h"
@@ -23,7 +25,7 @@
 namespace ventusgen::io {
     inline Status write_aerodyn_hh(WriteBundle& bundle, const OutputContext& ctx)
     {
-        const auto& [spectral_grid, grid, velocity_layout, vel_ts, inputs, app_metric] = ctx;
+        const auto& [spectral_grid, grid, velocity_layout, vel_ts, model, profile, met, iec, rng, app_metric] = ctx;
         auto &out_file = bundle.files[0].stream;
 
         const auto n_out_times = static_cast<std::int32_t>(spectral_grid.n_out_times);
@@ -34,21 +36,17 @@ namespace ventusgen::io {
         const auto v_ang_hub = velocity_layout.get_expanded_v_angle_vector()(hub_idx);
         const real_t delta_time = spectral_grid.delta_time;
 
-        const auto standard = get_iec_standard(inputs);
-        const auto [velocity_class, wind_type] = get_iec_wind(inputs);
-        const auto turb_model = get_turb_model(inputs);
-        const real_t orig_rich_no = utils::as_real_opt(inputs.non_iec_meteorological_boundary_conditions.rich_no).value_or(0.0);
-        const auto rich_no = process_rich_no(turb_model, orig_rich_no);
-        const real_t default_pl_exp = get_default_pl_exp(turb_model, wind_type, standard, rich_no);
-        const real_t pl_exp = utils::as_real_opt(inputs.meteorological_boundary_conditions.pl_exp).value_or(default_pl_exp);
+        const auto turb_model = model.turb_model;
 
         // TurbSim overwrites PLExp for wind-profile types other than "PL"/"IEC":
         //   p%met%PLExp = ln(U_top/U_hub) / ln(z_top/z_hub)   (TS_FileIO.f90:2846-2849),
         // with z_top = HubHt + 0.5*RotorDiameter.  VelocityLayout precomputes it.
-        const real_t ver_shr = (velocity_layout.profile == ProfileModel::pl
-                                || velocity_layout.profile == ProfileModel::iec)
-                                   ? pl_exp
-                                   : velocity_layout.pl_exp_equiv;
+        // For the PL/IEC profiles the resolved exponent already is the value this
+        // header used to recompute from the raw key (explicit [PLExp], or the
+        // model-dependent default computed by the resolver).
+        const real_t ver_shr = (profile.model == ProfileModel::pl || profile.model == ProfileModel::iec)
+            ? profile.pl_exp
+            : velocity_layout.pl_exp_equiv;
 
         ArrayX3r hub_ts(n_out_times, wind_comps);
         for (int i_comp = u_comp; i_comp < wind_comps; ++i_comp) {
@@ -76,20 +74,22 @@ namespace ventusgen::io {
         // (WrHH_ADtxtfile: 100*TurbInt with TurbInt = sigma_1/UHub) and a bare '!'
         // for every other model.
         if (turb_model == TurbModel::ieckai || turb_model == TurbModel::iecvkm) {
-            const auto& met = inputs.meteorological_boundary_conditions;
+            assert(iec.has_value());
+            const auto& iec_spec = *iec;
             const real_t u_hub = velocity_layout.u_hub;
-            const auto turb_c_str = utils::as_string(met.iec_turb_c, utils::TextCase::lower);
-            const IECTurbClass turb_class = get_iec_turb_class(turb_c_str);
-
+            // [IECturbc] is either a number (turbulence intensity in percent) or
+            // a class letter, and the EWM family may omit it; the resolver keeps
+            // the numeric value as a fraction and the letter as IecSpec.turb_class.
             real_t sigma_1;
-            if (const auto turb_c_opt = utils::as_real_opt(met.iec_turb_c)) {
-                sigma_1 = turb_c_opt.value() / 100.0_r * u_hub;
+            if (iec_spec.turbulence_intensity_frac) {
+                sigma_1 = *iec_spec.turbulence_intensity_frac * u_hub;
             } else {
-                const real_t etm_c = utils::as_real_opt(met.etm_c).value_or(runtime::default_etm_c);
                 // Mirrors the spectrum setup: IECVKM uses the NTM formula with class 0.
-                const auto vc = turb_model == TurbModel::iecvkm ? 0 : velocity_class;
-                const auto wt = turb_model == TurbModel::iecvkm ? IECWindType::ntm : wind_type;
-                sigma_1 = cal_iec_sigma_1(standard, vc, turb_class, wt, u_hub, etm_c);
+                const auto vc = turb_model == TurbModel::iecvkm ? 0 : iec_spec.velocity_class;
+                const auto wt = turb_model == TurbModel::iecvkm ? IECWindType::ntm : iec_spec.wind_type;
+                // Only reached for IECKAI/IECVKM, which always carry a standard.
+                sigma_1 = resolver::cal_iec_sigma_1(
+                    iec_spec.standard, vc, iec_spec.turb_class, wt, u_hub, iec_spec.etm_c);
             }
             out_file << fmt::format("!    Turbulence Intensity  = {:8.3f}%", 100.0_r * sigma_1 / u_hub) << newline;
         } else {

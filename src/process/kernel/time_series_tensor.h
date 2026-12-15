@@ -9,7 +9,8 @@
 #include "../../core/aliases.h"
 #include "../../core/concepts.h"
 #include "../../core/constants.h"
-#include "../../core/runtime_context.h"
+#include "../../core/utils.h"
+#include "../../resolver/specs.h"
 #include "../../rng/rng.h"
 #include "../../rng/complex_gaussian_generator.h"
 
@@ -173,17 +174,18 @@ namespace ventusgen::tensor {
 
     template <SpectralTensorFunctor TensorFunctor>
     Result<MatrixXr> cal_wind_series_tensor(const TensorFunctor& tensor,
-                                            const grid::TensorGrid& grid, RNG& rng, const unsigned int n_threads)
+                                            const grid::TensorGrid& grid, RNG& rng,
+                                            const resolver::SolverSpec& solver_spec)
     {
 #ifdef ENABLE_CUDA
         // Philox has no host state: hand the seed to the cuRAND kernel instead of
-        // the CPU-generated-noise path (docs/input_reference.md).
+        // the CPU-generated-noise path.
         const std::variant<RNG* const, std::uint64_t> rnd_strategy =
             rng.device_only() ? std::variant<RNG* const, std::uint64_t>{rng.seed}
                               : std::variant<RNG* const, std::uint64_t>{&rng};
         auto vel_ts_full_res = cuda::build_wind_series_tensor(tensor, grid, rnd_strategy, {2, 1, 0});
 #else
-        auto vel_ts_full_res = build_wind_series_tensor(tensor, grid, rng, n_threads);
+        auto vel_ts_full_res = build_wind_series_tensor(tensor, grid, rng, solver_spec.parallelism);
 #endif
         if (!vel_ts_full_res) { return Result<MatrixXr>::error(vel_ts_full_res.message()); }
         return Result<MatrixXr>::success(get_real_wind_series_tensor(std::move(vel_ts_full_res).unwrap(), grid));

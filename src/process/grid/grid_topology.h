@@ -5,8 +5,8 @@
 #include "../../core/constants.h"
 #include "../../core/enums.h"
 #include "../../core/utils.h"
+#include "../../resolver/specs.h"
 #include "../../result/result.h"
-#include "../../io/input/input_parameters.h"
 
 namespace ventusgen::grid {
 
@@ -234,24 +234,6 @@ namespace ventusgen::grid {
         return Matrix2Xr{};
     }
 
-    inline Matrix2Xr make_user_points(const InputParameters& inputs)
-    {
-        return Matrix2Xr{};
-        // const auto& met = inputs.meteorological_boundary_conditions;
-        // if (utils::as_string(met.turb_model, utils::TextCase::upper) != "TIMESR") { return Matrix2Xr{}; }
-        //
-        // const auto& ts_params = inputs.user_time_series_parameters;
-        // const auto num_user_points = utils::as_int(ts_params.n_points);
-        // Matrix2Xr user_points(grid_dim, num_user_points);
-        // const auto point_yi = utils::as_array(ts_params.point_yi);
-        // const auto point_zi = utils::as_array(ts_params.point_zi);
-        // for (auto j = 0; j < num_user_points; ++j) {
-        //     user_points(y_coord, j) = static_cast<real_t>(point_yi[j]); // y
-        //     user_points(z_coord, j) = static_cast<real_t>(point_zi[j]); // z
-        // }
-        // return user_points;
-    }
-
     // O(1) lookup of a 1D regular-grid index
     inline int64 find_1d_grid_index(const VectorXr& coords, const real_t origin, const real_t res, const real_t val, const real_t tol)
     {
@@ -278,43 +260,33 @@ namespace ventusgen::grid {
 
 
 
-    inline GridTopology make_grid(const InputParameters& inputs)
+    inline GridTopology make_grid(const resolver::GridSpec::Space& space)
     {
 
         constexpr real_t tol = runtime::grid_point_tol;
 
-        const auto& model = inputs.turbine_model_specifications;
-        const auto& runtime = inputs.runtime_options;
-
-        const auto grid_width = utils::as_real(model.grid_width);
-        const auto grid_height = utils::as_real(model.grid_height);
-        const auto z_hub = utils::as_real(model.hub_ht);
-        const auto num_y = utils::as_int(model.num_grid_y);
-        const auto num_z = utils::as_int(model.num_grid_z);
-        // todo: num_y or num_z == 1 would be a problem.
-        const real_t y_res = grid_width / static_cast<real_t>(num_y - 1);
-        const real_t rotor_diameter = std::min(grid_width, grid_height);
-        // TurbSim keeps GridRes_Z = GridHeight/(NumGrid_Z-1), clamps the bottom
-        // to Tolerance, then recomputes the actual top as bottom+GridHeight
-        // (TSsubs.f90:1311-1317 and TS_FileIO.f90:4870-4872).
-        const real_t z_res = grid_height / static_cast<real_t>(num_z - 1);
-        const real_t nominal_top = z_hub + 0.5_r * rotor_diameter;
-        const real_t bottom = std::max(nominal_top - z_res * static_cast<real_t>(num_z - 1), runtime::ground_tol);
-        const real_t top = bottom + z_res * static_cast<real_t>(num_z - 1);
-        const real_t left = -0.5_r * grid_width;
-        const real_t right = 0.5_r * grid_width;
+        const auto z_hub = space.z_hub;
+        const auto bottom = space.z_bottom;
+        const auto top = space.z_top;
+        const auto y_res = space.dy;
+        const auto z_res = space.dz;
+        const auto num_y = space.ny;
+        const auto num_z = space.nz;
+        const auto left = space.left;
+        const auto right = space.right;
 
         const auto y_coords = VectorXr::LinSpaced(num_y, left, right);
         const auto z_coords = VectorXr::LinSpaced(num_z, bottom, top);
 
-        // The hub point is always added (the `AddHubPoint` key was removed); see
-        // RuntimeContext::add_hub_point for the rationale.
-        constexpr bool add_hub_point = true;
-        const auto hub_pt = add_hub_point? make_hub_point(z_hub, z_coords, num_y) : Matrix2Xr{};
+        // The hub point is always added (the `AddHubPoint` key was removed): it is
+        // required for TurbSim-compatible output and for the IEC scaling/coherence
+        // bookkeeping.
+        const auto hub_pt = make_hub_point(z_hub, z_coords, num_y);
 
-        const auto tower = make_tower_grid(utils::as_bool(runtime.wr_adtwr), bottom, z_res, num_y);
+        const auto tower = make_tower_grid(space.include_tower, bottom, z_res, num_y);
         const auto& tower_pts = tower.points;
-        const auto raw_user_pts = make_user_points(inputs);
+        // User-defined time-series points are not implemented; the raw list is empty.
+        const Matrix2Xr raw_user_pts {};
         const int64 num_yz = num_y * num_z;
         const int64 num_hub = hub_pt.cols();
         // num_tower counts all *simulated* tower points (including the
@@ -417,10 +389,10 @@ namespace ventusgen::grid {
     // points (a "unique hub" point, tower points) have no time-series columns
     // in the tensor result, so the field writers would read past the end of
     // vel_ts.  Reject those decks with a fatal error before the simulation.
-    [[nodiscard]] inline Status check_mann_grid_constraints(const InputParameters& inputs, const GridTopology& grid)
+    [[nodiscard]] inline Status check_mann_grid_constraints(const resolver::ModelSpec& model,
+                                                            const GridTopology& grid)
     {
-        const auto& met = inputs.meteorological_boundary_conditions;
-        if (utils::as_string(met.turb_model) != "mann") { return {Severity::ok, {}}; }
+        if (model.turb_model != TurbModel::mann) { return {Severity::ok, {}}; }
 
         if (grid.get_num_points(PointType::unique_hub) > 0) {
             return {Severity::fatal,

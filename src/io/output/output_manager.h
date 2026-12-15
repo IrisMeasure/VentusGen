@@ -17,8 +17,8 @@
 
 #include "output_context.h"
 #include "../../core/enums.h"
+#include "../../resolver/specs.h"
 #include "../../result/result.h"
-#include "../input/input_parameters.h"
 #include "../utils/path_handler.h"
 
 namespace ventusgen::io {
@@ -27,7 +27,7 @@ namespace ventusgen::io {
     {
     public:
         OutputManager() = default;
-        static Result<OutputManager> init(const InputParameters& params, const std::filesystem::path& input_path);
+        static Result<OutputManager> init(const resolver::OutputSpec& output, const std::filesystem::path& input_path);
         [[nodiscard]] Result<std::filesystem::path> get_target_path(FileFormat type, size_t idx = 0) const;
         [[nodiscard]] bool has_file(FileFormat type) const;
 
@@ -90,7 +90,7 @@ namespace ventusgen::io {
         };
 
         std::array<std::vector<PathHandler>, static_cast<size_t>(n_output_formats)> active_handlers_{};
-        static std::vector<OutputRequirement> build_requirements(const InputParameters& inputs, const std::filesystem::path& input_path);
+        static std::vector<OutputRequirement> build_requirements(const resolver::OutputSpec& output, const std::filesystem::path& input_path);
         static std::filesystem::path generate_temp_filepath(const std::filesystem::path& target_path) noexcept;
         static Result<WriteBundle> make_bundle(const std::vector<PathHandler>& handlers);
     };

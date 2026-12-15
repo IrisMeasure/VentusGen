@@ -152,4 +152,4 @@ provide.
 **Scope.** This is a metadata and quantization difference, not a difference in the reconstructed
 field. It is separate from [ND-04](#nd-04-hawc-factor_scaling-for-components-constant-in-time), which covers the near-zero-sigma fallback.
 
-These entries apply to VentusGen 0.1.0.
+These entries apply to VentusGen 0.1.0 and 0.2.0.

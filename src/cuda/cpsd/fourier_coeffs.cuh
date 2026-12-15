@@ -12,14 +12,15 @@
 #include "../../rng/rng.h"
 #include "../../process/grid/spectral_grid.h"
 #include "../../process/grid/grid_topology.h"
-#include "../../core/runtime_context.h"
+#include "../../resolver/specs.h"
 
 namespace ventusgen::cuda {
     Result<MatrixXcr> cal_unit_fourier_coeffs_comp(const cpsd::CompCohCoeffs& comp_coh_coeffs,
                                                       const grid::SpectralGrid& spectral_grid,
                                                       const grid::GridTopology& grid,
                                                       RNG& rng,
-                                                      RuntimeContext run_ctx);
+                                                      const resolver::SolverSpec& solver_spec,
+                                                      const resolver::RngSpec& rng_spec);
 }
 
 #endif // VENTUSGEN_FOURIER_COEFFS_CUH

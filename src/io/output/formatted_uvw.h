@@ -20,7 +20,7 @@
 namespace ventusgen::io {
     inline Status write_formatted_uvw(WriteBundle& bundle, const OutputContext& ctx)
     {
-        const auto& [spectral_grid, grid, velocity_layout, vel_ts, inputs, app_metric] = ctx;
+        const auto& [spectral_grid, grid, velocity_layout, vel_ts, model, profile, met, iec, rng, app_metric] = ctx;
 
         const auto n_points = static_cast<std::int32_t>(grid.get_num_points(PointType::all));
         const auto n_reg_points = static_cast<std::int32_t>(grid.get_num_points(PointType::regular));

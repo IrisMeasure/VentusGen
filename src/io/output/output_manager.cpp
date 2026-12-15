@@ -13,13 +13,12 @@
 #include "../../core/utils.h"
 
 namespace ventusgen::io {
-    using namespace ventusgen::utils;
     namespace fs = std::filesystem;
 
-    Result<OutputManager> OutputManager::init(const InputParameters& params, const fs::path& input_path)
+    Result<OutputManager> OutputManager::init(const resolver::OutputSpec& output, const fs::path& input_path)
     {
         OutputManager out_mgr {};
-        auto requirements = build_requirements(params, input_path);
+        auto requirements = build_requirements(output, input_path);
         std::array<std::vector<PathHandler>, static_cast<size_t>(n_output_formats)> temp_handlers{};
         for (const auto& [type, filename, behavior] : requirements) {
             auto path_handler_res = PathHandler::create(filename, behavior);
@@ -82,59 +81,58 @@ namespace ventusgen::io {
     }
 
     std::vector<OutputManager::OutputRequirement> OutputManager::build_requirements(
-        const InputParameters& inputs, const fs::path& input_path)
+        const resolver::OutputSpec& output, const fs::path& input_path)
     {
         std::vector<OutputRequirement> reqs;
 
-        const auto& ro = inputs.runtime_options;
         // if (as_bool(ro.echo)) { reqs.push_back({
         //         FileFormat::ech,
         //         fs::path(input_path).replace_extension(".ech")
         //     });}
 
-        if (as_bool(ro.wr_bhhtp)) {
+        if (output.hub_turb_bin) {
             reqs.push_back({
                 FileFormat::bin,
                 fs::path(input_path).replace_extension(".bin")
             });
         }
 
-        if (as_bool(ro.wr_fhhtp)) {
+        if (output.hub_turb_dat) {
             reqs.push_back({
                 FileFormat::dat,
                 fs::path(input_path).replace_extension(".dat")
             });
         }
 
-        if (as_bool(ro.wr_adhh)) {
+        if (output.aerodyn_hh) {
             reqs.push_back({
                 FileFormat::hh,
                 fs::path(input_path).replace_extension(".hh")
             });
         }
 
-        if (as_bool(ro.wr_adff)) {
+        if (output.turbsim_bts) {
             reqs.push_back({
                 FileFormat::bts,
                 fs::path(input_path).replace_extension(".bts")
             });
         }
 
-        if (as_bool(ro.wr_blff)) {
+        if (output.bladed_wnd) {
             reqs.push_back({
                 FileFormat::wnd,
                 fs::path(input_path).replace_extension(".wnd")
             });
         }
 
-        if (as_bool(ro.wr_adtwr)) {
-            if (!as_bool(ro.wr_adff) && !as_bool(ro.wr_blff)) {
+        if (output.tower) {
+            if (!output.turbsim_bts && !output.bladed_wnd) {
                 reqs.push_back({
                     FileFormat::bts,
                     fs::path(input_path).replace_extension(".bts")
                 });
             }
-            else if (as_bool(ro.wr_blff)) {
+            else if (output.bladed_wnd) {
                 reqs.push_back({
                     FileFormat::twr,
                     fs::path(input_path).replace_extension(".twr")
@@ -142,7 +140,7 @@ namespace ventusgen::io {
             }
         }
 
-        if (as_bool(ro.wr_fmtff)) {
+        if (output.formatted_uvw) {
             reqs.push_back({
                 FileFormat::uvw,
                 fs::path(input_path).replace_extension(".u")
@@ -157,7 +155,7 @@ namespace ventusgen::io {
             });
         }
 
-        if (as_bool(ro.wr_hawcff)) {
+        if (output.hawc2) {
             const auto parent = input_path.parent_path();
             const auto stem = input_path.stem();
             const auto u_bin = parent / fmt::format("{}-u.bin", stem.string());

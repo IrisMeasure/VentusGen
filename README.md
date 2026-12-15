@@ -16,8 +16,7 @@ TurbSim.
   models, the same input semantics and the same output file formats, with every
   known difference documented
   ([docs/known_divergences/numerical.md](docs/known_divergences/numerical.md)).
-- **The IEC 61400-1 Mann model**, which TurbSim does not provide (experimental
-  in 0.1.0).
+- **The IEC 61400-1 Mann model**, which TurbSim does not provide (experimental).
 - **Native TOML and legacy input.** Readable TOML decks for new work, plus direct
   reading of TurbSim `.inp` files and `-g` conversion to TOML.
 - **Self-contained Windows binaries.** The C/C++ runtime is linked statically,
@@ -69,7 +68,7 @@ in [docs/benchmarks.md](docs/benchmarks.md).
 VentusGen is an independent reimplementation of [TurbSim](https://github.com/OpenFAST/openfast).
 The project respects TurbSim and its developers at NREL/NLR, and for the models that TurbSim
 implements, numerical equivalence with TurbSim is a primary goal. The
-differences that remain at 0.1.0 are documented in the
+differences that remain at 0.2.0 are documented in the
 [divergence index](#divergence-index) below, with their impact and workarounds.
 
 **For models with height-varying spectra (NWTCUP, SMOOTH, WF_UPW, WF_07D,
@@ -93,15 +92,15 @@ The reference implementation is TurbSim 5.0.0. The complete lists are in the
 
 ## Status
 
-Version **0.1.0** is the first public release.
+Version **0.2.0** is the current release.
 
-| Item | 0.1.0 |
+| Item | 0.2.0 |
 |---|---|
 | Prebuilt binaries | Windows x64 only |
 | Release precision | single precision (float32) |
 | macOS | supported as a source build (Xcode 26 / AppleClang 21 or newer) |
 | Linux | not a release platform: no binaries; CI builds/tests with clang/GCC; no long end-to-end validation |
-| CUDA | optional; CUDA 12.9 and 13.4 source builds (no prebuilt asset in 0.1.0) |
+| CUDA | optional; CUDA 12.9 and 13.4 source builds (no prebuilt asset) |
 | Input formats | native TOML and legacy TurbSim `.inp` |
 
 ## Quick start (Windows)
@@ -110,12 +109,12 @@ Download the zip that matches your machine:
 
 | Zip | When to use it |
 |---|---|
-| `VentusGen-0.1.0-win64-clang-cl-avx2.zip` | Recommended default |
-| `VentusGen-0.1.0-win64-clang-cl-avx512.zip` | AVX-512 CPUs only (Zen 4/5, Ice Lake or newer, Sapphire Rapids) |
-| `VentusGen-0.1.0-win64-msvc-avx2.zip` | Conservative fallback |
+| `VentusGen-0.2.0-win64-clang-cl-avx2.zip` | Recommended default |
+| `VentusGen-0.2.0-win64-clang-cl-avx512.zip` | AVX-512 CPUs only (Zen 4/5, Ice Lake or newer, Sapphire Rapids) |
+| `VentusGen-0.2.0-win64-msvc-avx2.zip` | Conservative fallback |
 
-CUDA 12.9 and 13.4 builds are not part of the 0.1.0 assets; build them from source
-with the `win-msvc-cuda12` or `win-msvc-cuda134` preset.
+CUDA 12.9 and 13.4 builds are source-only: build them with the `win-msvc-cuda12` or
+`win-msvc-cuda134` preset.
 
 Unzip anywhere and run (the zip contains `VentusGen.exe`, the legal files and
 `docs/input_reference.md`; input decks are in `examples/` in the source
@@ -131,7 +130,7 @@ deck's base name. The GitHub release page shows a SHA-256 digest next to every
 asset; compare it with the downloaded zip:
 
 ```pwsh
-certutil -hashfile .\VentusGen-0.1.0-win64-clang-cl-avx2.zip sha256
+certutil -hashfile .\VentusGen-0.2.0-win64-clang-cl-avx2.zip sha256
 ```
 
 `certutil` prints lower-case hex and some Windows versions insert spaces between
@@ -163,10 +162,12 @@ to the input, and the run then continues as usual:
 
 ## Input decks
 
-A deck is a TOML file with nine tables; every key is described in
+A deck is a TOML file with up to nine tables: three are required and the six
+optional ones may be omitted. Every key is described in
 [docs/input_reference.md](docs/input_reference.md). `examples/VentusGen.toml` is
-the recommended starting point, and `examples/README.md` documents the user
-spectrum, user profile and Mann examples.
+the complete starting point, `examples/VentusGen-minimal.toml` is the same case
+with every default-valued key removed, and `examples/README.md` documents the
+user spectrum, user profile and Mann examples.
 
 Three semantics are worth knowing before editing a deck:
 
@@ -174,9 +175,10 @@ Three semantics are worth knowing before editing a deck:
   `PHILOX` is accepted only by CUDA builds; CPU builds reject it with a `Fatal:`
   message.
 - `Parallelism = 0` means automatic: all logical cores on the CPU path, four
-  streams on the CUDA path. A positive value sets the thread or stream count.
-- A missing key is an error, not a default. Unknown keys inside a known table are
-  reported and ignored.
+  streams on the CUDA path. A positive value sets the thread or stream count;
+  omitting the key means `1`.
+- A missing key takes its documented default; a key without a default is an
+  error. Unknown keys inside a known table are reported and ignored.
 
 ## Outputs
 
@@ -196,7 +198,7 @@ the table, `<name>` is the input deck's base name:
 
 ## Precision
 
-0.1.0 release binaries are **single precision only** (`float32`).
+Release binaries are **single precision only** (`float32`).
 
 Double precision is available as a **CPU-only source build** for verification
 work: configure with `USE_DOUBLE=ON` or use one of the seven `*-double` presets
@@ -232,7 +234,7 @@ have no CUDA dependency.
 - Network access at configure time for the pinned dependencies, unless you use
   bundled or pre-fetched sources (see below).
 
-The 0.1.0 binaries and CI jobs were built with the compilers below. Other C++20
+The release binaries and CI jobs are built with the compilers below. Other C++20
 toolchains may work, but these are the tested ones:
 
 | Compiler | Used for |
@@ -249,13 +251,13 @@ toolchains may work, but these are the tested ones:
 Two notes on Windows: the clang-cl builds take the MSVC toolchain and Windows SDK
 from an x64 developer environment, and the MSVC standard library requires Clang
 22 or newer when driven through clang-cl (older versions fail with the STL1000
-static assertion). On macOS the 0.1.0 source builds and checks used AppleClang 21
+static assertion). On macOS the source builds and checks use AppleClang 21
 (Xcode 26), LLVM/clang 22 and 23, and GCC 16; older `macos-15` toolchains lack
 the C++20 library features the code uses.
 
 ### Dependencies
 
-Eigen 5.0.1, toml++ 3.4.0, {fmt} 12.2.0, magic_enum 0.9.8 and a vendored
+Eigen 5.0.1, toml++ 3.5.1, {fmt} 12.2.0, magic_enum 0.9.8 and a vendored
 pocketfft snapshot. They are resolved by `cmake/Dependencies.cmake`; no upstream
 CMake project is executed. See [DEPENDENCIES.md](DEPENDENCIES.md) for the pins.
 
@@ -364,7 +366,7 @@ Known functional divergences are listed in
 | [FD-10](docs/known_divergences/functional.md#fd-10-api-with-scaleiec) | `API` with `ScaleIEC` |
 | [FD-11](docs/known_divergences/functional.md#fd-11-unbalanced-quotes-in-inp-string-and-path-fields) | Unbalanced quotes in `.inp` string and path fields |
 | [FD-12](docs/known_divergences/functional.md#fd-12-randseed2-replaced-by-prng) | `RandSeed2` replaced by `pRNG` |
-| [FD-13](docs/known_divergences/functional.md#fd-13-api-with-iecstandard--3) | `API` with `IECstandard = 3` |
+| ~~[FD-13](docs/known_divergences/functional.md#fd-13-api-with-iecstandard--3)~~ | `API` with `IECstandard = 3`; rejected since 0.2.0 |
 | [FD-14](docs/known_divergences/functional.md#fd-14-mann) | `MANN` model |
 | [FD-15](docs/known_divergences/functional.md#fd-15-unclassed-ewm) | Unclassed `EWM` |
 | [FD-16](docs/known_divergences/functional.md#fd-16-xoshiro256pp) | `XOSHIRO256pp` |
@@ -372,13 +374,15 @@ Known functional divergences are listed in
 | [FD-18](docs/known_divergences/functional.md#fd-18-toml-input) | TOML input |
 | [FD-19](docs/known_divergences/functional.md#fd-19-uniform) | `UNIFORM` profile |
 | [FD-20](docs/known_divergences/functional.md#fd-20-64-bit-randseed) | 64-bit `RandSeed` |
+| [FD-21](docs/known_divergences/functional.md#fd-21-extendedmethod) | `ExtendedMethod` (factorization options) |
+| [FD-22](docs/known_divergences/functional.md#fd-22-noisemode) | `NoiseMode` |
 
 `MANN` implements the IEC 61400-1 Mann model, which TurbSim does not provide
 ([FD-14](docs/known_divergences/functional.md#fd-14-mann)). The implementation is ported from
 [Mann.rs 2.0.0](https://github.com/jaimeliew1/Mann.rs) (MIT) with substantial
 modifications to the grid, RNG seeding, FFT scaling and low-wavenumber
 quadrature. It is not numerically equivalent to Mann.rs and no equivalence is
-claimed. In 0.1.0 `MANN` is experimental and only supports the regular grid:
+claimed. `MANN` is experimental and only supports the regular grid:
 it requires an odd `NumGrid_Y` with `HubHt` on a regular grid height and does
 not support extra tower points (the run stops with a fatal error). Attribution
 is recorded in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

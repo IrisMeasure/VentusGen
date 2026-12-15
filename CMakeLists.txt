@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(VentusGen VERSION 0.1.0 LANGUAGES C CXX)
+project(VentusGen VERSION 0.2.0 LANGUAGES C CXX)
 
 # Single source of truth for the version string shown by the binary and written into output file headers.
 add_compile_definitions(VENTUSGEN_VERSION="${PROJECT_VERSION}")
@@ -20,7 +20,7 @@ endif()
 
 option(ENABLE_CUDA "Enable CUDA support" OFF)
 
-# 0.1.0 ships single precision only, and the CUDA backend is single precision
+# Release builds are single precision only, and the CUDA backend is single precision
 # throughout (cuSOLVER Cholesky, cuFFT and the Philox generators), so the two
 # options are mutually exclusive.  Fail here, before any CUDA compiler
 # detection, instead of failing deep inside src/cuda with a type mismatch.
@@ -234,6 +234,7 @@ add_compile_definitions(VENTUSGEN_BLAS="${VENTUSGEN_BLAS_BACKEND}")
 
 # Add subdirectories
 add_subdirectory(src/core)
+add_subdirectory(src/resolver)
 add_subdirectory(src/math)
 add_subdirectory(src/dataframe)
 add_subdirectory(src/predicate)
@@ -244,6 +245,7 @@ add_subdirectory(src/process)
 add_subdirectory(src/compat)
 add_subdirectory(src/result)
 add_subdirectory(src/cli)
+add_subdirectory(src/app)
 
 if(ENABLE_CUDA)
     add_subdirectory(src/cuda)
@@ -253,6 +255,7 @@ add_executable(${PROJECT_NAME} src/main.cpp)
 
 target_link_libraries(${PROJECT_NAME}
     PRIVATE
+        ventus_app
         ventus_cli
         ventus_core
         ventus_validation

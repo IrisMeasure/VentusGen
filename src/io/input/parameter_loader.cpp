@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <array>
 #include <ranges>
+#include <string>
+#include <variant>
 #include <fmt/format.h>
 #include <fmt/ranges.h>
 
@@ -73,8 +75,6 @@ namespace ventusgen {
                              &Runtime::wr_act,
                              &Runtime::scale_iec
         );
-        // WrACT is optional in older TOML files; default it to false.
-        if (std::holds_alternative<std::monostate>(params.wr_act.second)) { params.wr_act.second = false; }
         return params;
     }
 
@@ -175,7 +175,11 @@ namespace ventusgen {
         VentusOptions params;
         load_table_to_struct(table, params,
                              &VentusOptions::parallelism,
-                             &VentusOptions::noise_mode
+                             &VentusOptions::noise_mode,
+                             &VentusOptions::extended_method,
+                             &VentusOptions::sparse_tol,
+                             &VentusOptions::sparse_density,
+                             &VentusOptions::schema_version
         );
         return params;
     }
@@ -195,10 +199,17 @@ namespace ventusgen {
         return params;
     }
 
-    static Result<toml::table> load_table(const toml::parse_result& result, std::string_view name)
+    static Result<toml::table> load_table(const toml::parse_result& result, std::string_view name,
+                                          const bool allow_missing = false)
     {
         const auto table = result[name].as_table();
-        if (!table) { return Result<toml::table>::error(fmt::format("Missing [{}] table in the input file.", name)); }
+        if (!table) {
+            // Tables that only carry optional keys may be left out entirely; the
+            // resulting empty table leaves every key monostate, and the per-table
+            // loaders decide what that means.
+            if (allow_missing) { return Result<toml::table>::success(toml::table{}); }
+            return Result<toml::table>::error(fmt::format("Missing [{}] table in the input file.", name));
+        }
         return Result<toml::table>::success(*table);
     }
 
@@ -210,13 +221,18 @@ namespace ventusgen {
         param_mapping.try_emplace(Runtime::title, std::move(load_table(parsed_toml, Runtime::title)));
         param_mapping.try_emplace(TurbineSpec::title, std::move(load_table(parsed_toml, TurbineSpec::title)));
         param_mapping.try_emplace(Met::title, std::move(load_table(parsed_toml, Met::title)));
-        param_mapping.try_emplace(NonIecMet::title, std::move(load_table(parsed_toml, NonIecMet::title)));
-        param_mapping.try_emplace(SpatialCoherence::title, std::move(load_table(parsed_toml, SpatialCoherence::title)));
-        param_mapping.try_emplace(UserSpectra::title, std::move(load_table(parsed_toml, UserSpectra::title)));
-        param_mapping.try_emplace(UserProfile::title, std::move(load_table(parsed_toml, UserProfile::title)));
-
-        param_mapping.try_emplace(VentusOptions::title, std::move(load_table(parsed_toml, VentusOptions::title)));
-        param_mapping.try_emplace(MannParameters::title, std::move(load_table(parsed_toml, MannParameters::title)));
+        // Tables that only carry optional keys may be absent; the resulting empty
+        // table leaves every key monostate, and the per-table loaders decide what
+        // that means. ["Non-IEC Meteorological Boundary Conditions"] qualifies because
+        // Latitude/UStar/ZI/PC_* default to "DEFAULT" and RICH_NO to 0 (neutral);
+        // ["Spatial Coherence Parameters"] because SCMod1/2/3, InCDec1/2/3 and CohExp
+        // all default to "DEFAULT".
+        param_mapping.try_emplace(NonIecMet::title, std::move(load_table(parsed_toml, NonIecMet::title, true)));
+        param_mapping.try_emplace(SpatialCoherence::title, std::move(load_table(parsed_toml, SpatialCoherence::title, true)));
+        param_mapping.try_emplace(UserSpectra::title, std::move(load_table(parsed_toml, UserSpectra::title, true)));
+        param_mapping.try_emplace(UserProfile::title, std::move(load_table(parsed_toml, UserProfile::title, true)));
+        param_mapping.try_emplace(VentusOptions::title, std::move(load_table(parsed_toml, VentusOptions::title, true)));
+        param_mapping.try_emplace(MannParameters::title, std::move(load_table(parsed_toml, MannParameters::title, true)));
 
         auto value_view = param_mapping | std::views::values
                       | std::views::filter([](const auto& vr) { return !vr.has_value(); });

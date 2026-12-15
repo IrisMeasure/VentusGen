@@ -63,6 +63,9 @@ Exit status: `0` all selected cases passed, `1` at least one check failed,
 | `none_9x9` | `cases/none_9x9.toml` (same grid, `TurbModel="NONE"`) | exit 0; v and w exactly zero; u constant in time but varying with height (mean profile only) |
 | `richno_9x9` | `cases/ieckai_9x9.toml` with `TurbModel`/`WindProfileType`/`RefHt`/`RICH_NO` rewritten: API + LOG and IECKAI + PL, each with `RICH_NO = +0.05` and `-0.05`; plus `examples/usrinp.toml` + LOG with the same two values | exit 0; the coercion warning appears for API/IECKAI and their `+0.05`/`-0.05` payloads are identical; USRINP has no coercion warning and its two payloads differ |
 | `legacy_inp_compat` | `examples/legacy_ieckai.inp` vs `examples/legacy_ieckai.toml` | both exit 0; `.bts` scale/offset and all 1,620,000 int16 samples identical |
+| `defaulted_equivalence` | `examples/VentusGen.toml` (complete deck) vs `examples/VentusGen-minimal.toml` (strict subset: only keys whose value *is* the default are removed, plus the six optional tables); plus the minimal deck with `["Turbine/Model Specifications"]` deleted | both example runs exit 0 with no unknown-key warning; identical geometry, scale/offset and all 1,620,000 int16 samples. The executable proof that an omitted key equals its default. The third deck must still fail: a **required** table stays fatal |
+| `richno_default` | `cases/none_9x9.toml` with `WindProfileType="LOG"` and only `WrADFF` on, run three times: `RICH_NO = 0.0`, `RICH_NO` deleted, `RICH_NO = 0.05` | the first two produce identical `.bts` (so a missing `RICH_NO` means 0, i.e. neutral), and 0.05 changes the field. The scale/offset move, while the int16 payload can stay identical because a different `RICH_NO` is an affine change of the log profile and `.bts` quantization is affine-invariant. `NONE` leaves the value uncoerced, unlike `IECKAI` |
+| `non_iec_hh_keys` | `cases/none_9x9.toml` variants with only `WrADHH`/`WrADFF` on: control, `IECstandard` deleted, `IEC_WindType` deleted, both deleted, `IEC_WindType="FOO"`; plus the `IECKAI` deck with `IECstandard` deleted and with an illegal `IEC_WindType` | every non-IEC variant exits 0, writes a 2400-row `.hh`, and has the same `.bts` int16 payload and `.hh` data rows as the control (the keys are irrelevant for non-IEC models); the two `IECKAI` variants exit 1 with `Fatal` instead of crashing. The old unconditional `.hh` read is gone, while the IEC family still requires its keys |
 | `malformed_input` | `cases/bad_syntax.toml`, `cases/bad_enum.toml` | both exit 1 and mention `Fatal` (parse error / unknown `TurbModel`) |
 | `philox_mann` | `cases/philox_mann_9x9.toml` (9x9, 120 s, MANN, `pRNG="PHILOX"`) | **CUDA builds only** (skipped otherwise): exit 0; `.bts` exists; u/v/w temporal std non-degenerate (in `(0.05, 20)` m/s) and finite; scale/offset finite and non-zero |
 | `philox_cpu_reject` | `cases/ieckai_9x9.toml` with `pRNG` rewritten to `PHILOX` | **CPU builds only** (skipped otherwise): exit 1 (not a crash), stderr names `PHILOX` and explains that it needs a CUDA build, reported as `Fatal` |
@@ -104,8 +107,9 @@ file must have an mtime newer than the run start. Delete the tree manually
 when you no longer need it.
 
 `tests/_tmp/` is ignored by `.gitignore`, so it is never committed.
-One full run of the six non-PHILOX cases produces roughly 25-30 MB; the CUDA-only
-Philox MANN case adds about 1.2 MB.
+One full run of the eight non-PHILOX cases produces roughly 77 MB, most of it
+the eight `richno_9x9` decks (about 41 MB); the CUDA-only Philox MANN case adds
+about 1.2 MB.
 
 ## Adding a case
 

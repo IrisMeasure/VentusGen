@@ -19,7 +19,7 @@
 namespace ventusgen::io {
     inline Eigen::MatrixXf get_hub_turb_data(const OutputContext& ctx)
     {
-        const auto& [spectral_grid, grid, velocity_layout, vel_ts, inputs, app_metric] = ctx;
+        const auto& [spectral_grid, grid, velocity_layout, vel_ts, model, profile, met, iec, rng, app_metric] = ctx;
         const auto n_out_times = static_cast<std::int32_t>(spectral_grid.n_out_times);
         const auto n_points = grid.get_num_points(PointType::all);
 

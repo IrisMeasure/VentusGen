@@ -4,6 +4,37 @@ All notable changes to VentusGen are documented in this file.
 
 The format follows Keep a Changelog, and the project uses Semantic Versioning.
 
+## [0.2.0] - 2026-12-15
+
+### Added
+
+- `ExtendedMethod` (`"none"` / `"SparseLLT"`, default `"none"`), `SparseTol` and
+  `SparseDensity` in `["VentusGen Options"]`: optional sparse Cholesky factorization
+  (CPU only); `SparseTol = 0` is bit-identical to the dense path, and a CUDA build
+  ignores the three keys and warns. Measured 0.86× dense wall time on 37×37 / 660 s
+  `IECKAI` with 8 threads.
+- Analytic identity short-circuit of the coherence matrix for every spectral model.
+- `tools/bts_report.py` (1.3.0): `--max-ms` / `--max-rms-ms` physical acceptance in m/s.
+
+### Changed
+
+- Input contract: keys with a neutral default and the six optional tables may be omitted;
+  `-g` still writes every key. The full default table is in `docs/input_reference.md`.
+- Dependency: toml++ 3.4.0 → 3.5.1 (upstream `efd80e0`); malformed table headers are now
+  a parse error in every build.
+
+### Fixed
+
+- Non-IEC models no longer require `IECstandard` or `IEC_WindType`; decks that omitted
+  either could crash during input handling.
+- `API` enforces the three TurbSim 5.0.0 constraints on the IEC keys.
+- `WindProfileType = "USR"` requires `RefHt` only for the models that consume the
+  profile reference speed.
+- Non-IEC models with `WrADHH = true` no longer crash before writing any file when
+  `IECstandard` or `IEC_WindType` is absent.
+- `tools/bts_report.py`: `--max-lsb N` now really accepts up to `N` LSB; `--strict` keeps that
+  strong rule.
+
 ## [0.1.0] - 2026-12-11
 
 First public release.

@@ -56,6 +56,15 @@ namespace ventusgen {
     using TomlVariant = std::variant<std::monostate, bool, int64, double, std::string, vec1d>;
     using TomlPair = std::pair<std::string_view, TomlVariant>;
 
+    // Defaults for optional keys, always built through one of these factories.
+    // Writing the literal directly is a trap: `{"Key", "text"}` selects bool
+    // (const char* -> bool is a standard conversion, const char* -> std::string is a
+    // user-defined one), and `{"Key", 1}` is ambiguous between bool/int64/double.
+    inline TomlVariant default_bool(const bool value) { return TomlVariant{value}; }
+    inline TomlVariant default_int(const int64 value) { return TomlVariant{value}; }
+    inline TomlVariant default_real(const double value) { return TomlVariant{value}; }
+    inline TomlVariant default_str(std::string value) { return TomlVariant{value}; }
+
     consteval real_t operator""_r(const long double val) {
         return static_cast<real_t>(val);
     }

@@ -1,15 +1,17 @@
 // Empirical coherence correction coefficients for wind turbine turbulence simulation.
 // Provides CohDecOffset and functions for NWT CUP, WF upwind, and WF downwind models.
 
-#ifndef VENTUSGEN_PROCESS_COHERENCE_EMPIRICAL_H
-#define VENTUSGEN_PROCESS_COHERENCE_EMPIRICAL_H
+#ifndef VENTUSGEN_RESOLVER_EMPIRICAL_H
+#define VENTUSGEN_RESOLVER_EMPIRICAL_H
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 
-#include "../../core/aliases.h"
-#include "../../core/constants.h"
+#include "../core/aliases.h"
+#include "../core/constants.h"
 
-namespace ventusgen::cpsd {
+namespace ventusgen::resolver {
     struct CohDecOffset
     {
         std::array<real_t, wind_comps> decrements{};
@@ -418,4 +420,4 @@ namespace ventusgen::cpsd {
     }
 }
 
-#endif // VENTUSGEN_PROCESS_COHERENCE_EMPIRICAL_H
+#endif // VENTUSGEN_RESOLVER_EMPIRICAL_H

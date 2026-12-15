@@ -1,5 +1,5 @@
 //
-// Defines the logarithmic wind speed profile (LogProfile) and make_log_profile for TurbSim.
+// Defines the logarithmic wind speed profile (LogProfile) for TurbSim.
 
 #ifndef VENTUSGEN_PROCESS_PROFILES_LOG_H
 #define VENTUSGEN_PROCESS_PROFILES_LOG_H
@@ -7,12 +7,9 @@
 #include <Eigen/Dense>
 
 #include "base.h"
-#include "../common.h"
-#include "../spec_related.h"
 #include "../../core/aliases.h"
 #include "../../core/constants.h"
 #include "../../core/utils.h"
-#include "../../io/input/input_parameters.h"
 
 namespace ventusgen::profile {
 
@@ -55,28 +52,6 @@ namespace ventusgen::profile {
         [[nodiscard]] VectorXr h_ang_profile(const VectorXr &z) const override { return VectorXr::Constant(z.size(), h_flow_ang); }
         [[nodiscard]] VectorXr v_ang_profile(const VectorXr &z) const override { return VectorXr::Constant(z.size(), v_flow_ang); }
     };
-
-    inline LogProfile make_log_profile(const InputParameters &inputs) {
-        const auto &model = inputs.turbine_model_specifications;
-        const auto &met = inputs.meteorological_boundary_conditions;
-        const auto &non_iec_met = inputs.non_iec_meteorological_boundary_conditions;
-
-        const real_t z_ref = utils::as_real(met.ref_ht);
-        const real_t u_ref = utils::as_real(met.u_ref);
-        const real_t h_flow_ang = utils::as_real(model.h_flow_ang);
-        const real_t v_flow_ang = utils::as_real(model.v_flow_ang);
-
-        const auto turb_model = get_turb_model(inputs);
-
-        const real_t orig_rich_no = utils::as_real_opt(non_iec_met.rich_no).value_or(0.0);
-        const auto rich_no = process_rich_no(turb_model, orig_rich_no);
-        const auto zeta = cal_zeta_stability(turb_model, rich_no);
-        const auto psi_m = cal_psi_m(zeta);
-        const auto z0 = utils::as_real_opt(met.z0).value_or(get_default_z0(turb_model));
-
-        // todo: This may fail. Consider returning Result<T>
-        return {z_ref, u_ref, h_flow_ang, v_flow_ang, z0, psi_m};
-    }
 }
 
 #endif // VENTUSGEN_PROCESS_PROFILES_LOG_H

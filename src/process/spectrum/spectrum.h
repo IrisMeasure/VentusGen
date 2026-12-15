@@ -16,6 +16,8 @@
 #ifndef VENTUSGEN_PROCESS_SPECTRUM_SPECTRUM_H
 #define VENTUSGEN_PROCESS_SPECTRUM_SPECTRUM_H
 
+#include <optional>
+
 #include "api.h"
 #include "ieckai.h"
 #include "iecvkm.h"
@@ -28,68 +30,49 @@
 #ifdef USE_EXPR
 #include "expr.h"
 #endif
-#include "../spec_related.h"
 #include "../../core/concepts.h"
-#include "../../io/input/input_parameters.h"
+#include "../../io/input/user_data.h"
 
 namespace ventusgen::cpsd {
-    template <HeightDependentSpectrumFunctor SpecFunctor>
-    SpecFunctor make_smooth_based_spectrum(const InputParameters& inputs, const profile::Profile& prof, const TurbModel turb_model)
+    template <HeightDependentSpectrumFunctor Spectrum>
+    Spectrum make_smooth_based_spectrum(const resolver::MetSpec& met, const resolver::MetFluxSpec& flux)
     {
-        const auto& model = inputs.turbine_model_specifications;
-        const auto& met = inputs.meteorological_boundary_conditions;
-        const auto& non_iec_met = inputs.non_iec_meteorological_boundary_conditions;
-
-        const real_t u_ref = prof.u_ref;
-        const real_t z_ref = prof.z_ref;
-
-        real_t rich_no = utils::as_real(non_iec_met.rich_no);
-        if (turb_model == TurbModel::nwtcup) { rich_no = std::clamp(rich_no, -1.0_r, 1.0_r); }
-
-        const real_t z0 = utils::as_real_opt(met.z0).value_or(get_default_z0(turb_model));
-        const real_t zeta = cal_zeta_stability(turb_model, rich_no);
-
-        // >= neutral
-        const real_t ustar_diab = cal_ustar_diab(u_ref, z_ref, z0, zeta);
-        const real_t default_ustar = cal_ustar(turb_model, ustar_diab, zeta);
-        const real_t ustar = utils::as_real_opt(non_iec_met.u_star).value_or(default_ustar);
-
-        // < neutral
-        const real_t z_hub = utils::as_real(model.hub_ht);
-        const real_t latitude = utils::as_real_opt(non_iec_met.latitude).value_or(runtime::default_latitude);
-        const real_t mo_length = cal_mo_length(zeta, z_hub);
-        const real_t fc = cal_coriolis_param(latitude);
-        const real_t default_zi = cal_mixing_layer_depth(ustar, ustar_diab, u_ref, z_ref, z0, fc);
-        const real_t zi = utils::as_real_opt(non_iec_met.zi).value_or(default_zi);
-
-        return {zeta, ustar, mo_length, zi};
+        // The stability and flux numbers are resolved in the resolver with the
+        // same formulas the factory used to apply here.
+        return {met.zeta, flux.ustar, flux.mo_length, flux.zi};
     }
 
     template <typename Executor>
     auto dispatch_spectrum_execution(
-        const InputParameters& input_params,
-        const profile::Profile& profile,
+        const resolver::ModelSpec& model,
+        const std::optional<resolver::IecSpec>& iec,
+        const resolver::MetSpec& met,
+        const std::optional<resolver::MetFluxSpec>& met_flux,
+        const resolver::ProfileEvalSpec& profile_eval,
+        const resolver::GridSpec::Space& space,
+        const std::optional<resolver::UserSpectraSpec>& user_spectra,
         const UserData& user_data,
+        const real_t u_hub,
         Executor&& exec)
     {
-        switch (const auto turb_model = get_turb_model(input_params)) {
+        switch (model.turb_model) {
         case TurbModel::ieckai:
-            return exec(make_ieckai_spectrum(input_params, profile));
+            return exec(make_ieckai_spectrum(iec.value(), u_hub, space));
         case TurbModel::iecvkm:
-            return exec(make_iecvkm_spectrum(input_params, profile));
+            return exec(make_iecvkm_spectrum(iec.value(), u_hub, space));
         case TurbModel::api:
-            return exec(make_api_spectrum(input_params, profile));
+            return exec(make_api_spectrum(iec.value(), u_hub, profile_eval.u10, space));
         case TurbModel::smooth:
-            return exec(make_smooth_based_spectrum<SmoothSpectrum>(input_params, profile, turb_model));
+            return exec(make_smooth_based_spectrum<SmoothSpectrum>(met, met_flux.value()));
         case TurbModel::nwtcup:
-            return exec(make_smooth_based_spectrum<NwtcupSpectrum>(input_params, profile, turb_model));
+            return exec(make_smooth_based_spectrum<NwtcupSpectrum>(met, met_flux.value()));
         case TurbModel::wf_upw:
-            return exec(make_smooth_based_spectrum<WfupwSpectrum>(input_params, profile, turb_model));
+            return exec(make_smooth_based_spectrum<WfupwSpectrum>(met, met_flux.value()));
         case TurbModel::wf_07d:
         case TurbModel::wf_14d:
-            return exec(make_smooth_based_spectrum<WfdwSpectrum>(input_params, profile, turb_model));
+            return exec(make_smooth_based_spectrum<WfdwSpectrum>(met, met_flux.value()));
         case TurbModel::usrinp:
-            return exec(make_usrinp_spectrum(input_params, user_data));
+            return exec(make_usrinp_spectrum(user_spectra.value(), user_data));
 #ifdef USE_EXPR
         case TurbModel::uexpr:
             return exec(UexprSpectrum{user_data.expr});

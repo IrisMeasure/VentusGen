@@ -25,6 +25,7 @@ If none exists it prints the list and exits with status 1.
 | File | Purpose |
 |---|---|
 | `VentusGen.toml` | Quick-start example: `IECKAI` model, 15×15 grid, 120 s. Seconds to run. |
+| `VentusGen-minimal.toml` | The defaults-only counterpart: a strict subset of `VentusGen.toml` (same 15×15 / 120 s case) with every default-valued key and all six optional tables removed. Needs the 0.2.0 input contract |
 | `legacy_ieckai.inp` | A TurbSim-format input file (v2.00 layout). Use `-g` to convert it to TOML. |
 | `legacy_ieckai.toml` | The TOML produced from `legacy_ieckai.inp` by `VentusGen.exe legacy_ieckai.inp -g`. |
 | `TurbSim.inp` | A TurbSim v2 (OpenFAST) input file (SMOOTH spectrum, formatted full-field output). Read directly or convert with `-g`. |
@@ -32,6 +33,22 @@ If none exists it prints the list and exits with status 1.
 | `mann.toml` | `MANN` model (EXPERIMENTAL). Reads the grid constraints documented inside the file. |
 | `spectrum.csv` | 1,000-row user spectrum for `usrinp.toml`. |
 | `profile.csv` | 9-row user mean profile for `usrinp.toml`. |
+
+## Which VentusGen deck to start from
+
+`VentusGen.toml` is the complete deck; `VentusGen-minimal.toml` is its
+defaults-only counterpart: the same case with every default-valued key removed,
+plus the six optional tables (`["Non-IEC Meteorological Boundary Conditions"]`,
+`["Spatial Coherence Parameters"]`, `["User-Defined Spectra"]`,
+`["User-Defined Profile"]`, `["VentusGen Options"]`, `["Mann Parameters"]`).
+Copy whichever matches
+what you are doing; do not regenerate the minimal deck with `-g`, because the
+generator writes all keys by design.
+
+The two decks are kept as a strict pair (same grid, seed and duration; only
+keys differ), and `tests/run_tests.py` asserts they produce a bit-identical
+`.bts` (`defaulted_equivalence`). That test is the executable statement of the
+0.2.0 rule "a missing key equals its default".
 
 ## `spectrum.csv` - user-defined spectrum (USRINP)
 

@@ -5,9 +5,9 @@
 #define VENTUSGEN_PROCESS_GRID_TENSOR_GRID_H
 
 #include "../core/aliases.h"
+#include "../../resolver/specs.h"
 #include "spectral_grid.h"
 #include "grid_topology.h"
-#include "velocity_layout.h"
 
 namespace ventusgen::grid {
     struct Aperiodic
@@ -78,14 +78,12 @@ namespace ventusgen::grid {
         }
     };
 
-    inline TensorGrid make_tensor_grid(const InputParameters& inputs, const SpectralGrid &spec_grid, const GridTopology &grid, const VelocityLayout &velocity_layout)
+    inline TensorGrid make_tensor_grid(const resolver::TensorSpec& tensor_spec, const SpectralGrid &spec_grid,
+                                       const GridTopology &grid, const real_t u_hub)
     {
-        const auto mann = inputs.mann_parameters;
-        const auto aperiodic_x = utils::as_bool(mann.aperiodic_x);
-        const auto aperiodic_y = utils::as_bool(mann.aperiodic_y);
-        const auto aperiodic_z = utils::as_bool(mann.aperiodic_z);
-
-        return TensorGrid{spec_grid, grid, velocity_layout.u_hub, {.x = aperiodic_x, .y = aperiodic_y, .z = aperiodic_z}};
+        return TensorGrid{spec_grid, grid, u_hub, {.x = tensor_spec.aperiodic_x,
+                                                   .y = tensor_spec.aperiodic_y,
+                                                   .z = tensor_spec.aperiodic_z}};
     }
 
 

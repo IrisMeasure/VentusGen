@@ -26,7 +26,7 @@ Entries are grouped by type.
 | [FD-10](#fd-10-api-with-scaleiec) | Validation | `API` with `ScaleIEC` | Accepted |
 | [FD-11](#fd-11-unbalanced-quotes-in-inp-string-and-path-fields) | Validation | Unbalanced quotes | Normalized |
 | [FD-12](#fd-12-randseed2-replaced-by-prng) | Validation | `RandSeed2` | `pRNG` key |
-| [FD-13](#fd-13-api-with-iecstandard--3) | Validation | `API` with `IECstandard = 3` | Accepted |
+| ~~[FD-13](#fd-13-api-with-iecstandard--3)~~ | Validation | `API` with `IECstandard = 3` | Accepted in 0.1.0; rejected since 0.2.0 (resolved) |
 | [FD-14](#fd-14-mann) | Extension | No `MANN` | `MANN` |
 | [FD-15](#fd-15-unclassed-ewm) | Extension | No unclassed `EWM` | `EWM` with `URef` |
 | [FD-16](#fd-16-xoshiro256pp) | Extension | No `XOSHIRO256pp` | `XOSHIRO256pp` |
@@ -34,6 +34,11 @@ Entries are grouped by type.
 | [FD-18](#fd-18-toml-input) | Extension | `.inp` only | TOML and `.inp` |
 | [FD-19](#fd-19-uniform) | Extension | No `UNIFORM` | `UNIFORM` |
 | [FD-20](#fd-20-64-bit-randseed) | Extension | 32-bit `RandSeed1` | Signed 64-bit `RandSeed` |
+| [FD-21](#fd-21-extendedmethod) | Extension | No sparse option | `ExtendedMethod` with `SparseTol` / `SparseDensity` |
+| [FD-22](#fd-22-noisemode) | Extension | No such key | `NoiseMode` (`"TurbSim"` / `"ExactGaussian"`) |
+
+FD-13 is struck through because it was resolved in 0.2.0 (`API` now rejects `IECstandard` 3 at input
+validation, like TurbSim). Resolved entries keep their number so that the later identifiers do not move.
 
 ## Models
 
@@ -210,20 +215,15 @@ stream.
 `RNSNLW` are rejected; with a RANLUX sign stream (`RANLUX`, or `PHILOX` on CUDA) the default PC signs
 follow TurbSim.
 
-### FD-13 `API` with `IECstandard = 3`
+### ~~FD-13~~ `API` with `IECstandard = 3`
+
+**Status.** Resolved in 0.2.0: `API` now rejects `IECstandard` 3 at input validation, like TurbSim.
 
 **TurbSim.** Rejects `API` with `IECstandard = 3` at input validation. Only `IECKAI` is accepted for
 the 61400-3 standard.
 
-**VentusGen.** Accepts and runs the combination. `IECstandard` still selects the default power law
-exponent.
-
-**Impact.** VentusGen accepts this combination, whereas TurbSim rejects it during input validation.
-Acceptance does not by itself establish equivalence with the IEC 61400-3 methodology. Results for this
-combination therefore have no direct TurbSim validation baseline.
-
-**Release note.** `API` with `IECstandard = 3` is rejected by TurbSim but accepted by VentusGen.
-There is no direct TurbSim validation baseline for this combination.
+**VentusGen.** Accepted in 0.1.0 and ran the combination; rejected since 0.2.0 by the same input
+validation rule as TurbSim.
 
 ## Extensions
 
@@ -330,3 +330,39 @@ only affect the `.wnd` header and `XOSHIRO256pp`.
 **Release note.** VentusGen uses the `RandSeed` key and accepts signed 64-bit values. The high 32 bits
 are stored in the unused `.wnd` header field. TurbSim uses `RandSeed1`, accepts Int32 only and applies
 `ABS` for RANLUX, so negative seeds match except `INT32_MIN`.
+
+### FD-21 `ExtendedMethod`
+
+**TurbSim.** Has no `ExtendedMethod`, `SparseTol` or `SparseDensity` keys and always factorizes the
+coherence matrix dense.
+
+**VentusGen.** Adds the three keys under `["VentusGen Options"]`. `ExtendedMethod = "none"` (the
+default) is the dense path. `"SparseLLT"` factorizes the coherence matrix with a sparse Cholesky;
+with `SparseTol = 0` the result is bit-identical to the dense path, while a positive `SparseTol`
+drops entries below the threshold and is an approximation. `SparseDensity` gates the sparse path by
+the lower-triangle density (0.05 by default, inert below 256 grid points). CPU only: a CUDA build
+factorizes with cuSolverDn, ignores the three keys and warns.
+
+**Impact.** Extension. `SparseTol = 0` has the dense TurbSim baseline; a positive `SparseTol` does
+not.
+
+**Release note.** `ExtendedMethod`, `SparseTol` and `SparseDensity` are VentusGen options for an
+optional sparse factorization of the coherence matrix. The default and `SparseTol = 0` match the
+dense path bit for bit; a positive `SparseTol` is an approximation. CUDA builds ignore the keys and
+warn.
+
+### FD-22 `NoiseMode`
+
+**TurbSim.** Has no `NoiseMode` key. The CPSD noise is built from unit-modulus random phases in the
+fixed TurbSim order.
+
+**VentusGen.** Adds `NoiseMode` under `["VentusGen Options"]`. `"TurbSim"` (the default) consumes
+unit-modulus random phases in TurbSim's point-major order; `"ExactGaussian"` uses exact
+complex-Gaussian noise (two normals per sample). The key has no effect on the Mann tensor path.
+
+**Impact.** Extension. `"TurbSim"` follows the TurbSim phase construction; `"ExactGaussian"` has no
+TurbSim baseline.
+
+**Release note.** `NoiseMode` is a VentusGen option. `"TurbSim"` reproduces the TurbSim phase
+construction; `"ExactGaussian"` uses exact complex-Gaussian noise. TurbSim has no such key, and the
+Mann model is unaffected.

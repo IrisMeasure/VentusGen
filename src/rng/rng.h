@@ -11,7 +11,7 @@
 #include "xoshiro256pp.h"
 #include "../core/aliases.h"
 #include "../core/enums.h"
-#include "../io/input/input_parameters.h"
+#include "../resolver/specs.h"
 
 namespace ventusgen {
     // Philox backend: a seed holder only.  The generator itself runs on the GPU
@@ -74,7 +74,7 @@ namespace ventusgen {
         RngType type_;
     };
 
-    RNG make_rng(const InputParameters& inputs);
+    RNG make_rng(const resolver::RngSpec& rng_spec);
 }
 
 #endif // VENTUSGEN_RNG_RNG_H

@@ -1,5 +1,6 @@
 add_library(ventus_io STATIC
         input/input_parameters.h
+        input/user_data.h
         input/parameter_loader.cpp
         input/parameter_loader.h
         input/toml_reader.h

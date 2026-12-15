@@ -11,7 +11,7 @@
 #include "../math_utils.cuh"
 
 #include "../../result/result.h"
-#include "../../core/runtime_context.h"
+#include "../../resolver/specs.h"
 #include "../../process/coherence/base.h"
 #include "../../process/coherence/degeneracy_checker.h"
 #include "../../process/grid/spectral_grid.h"
@@ -224,7 +224,8 @@ namespace ventusgen::cuda {
                                                             const grid::SpectralGrid& spectral_grid,
                                                             const grid::GridTopology& grid,
                                                             RNG& rng,
-                                                            const RuntimeContext run_ctx)
+                                                            const resolver::SolverSpec& solver_spec,
+                                                            const resolver::RngSpec& rng_spec)
     {
         const auto n_freqs = spectral_grid.freqs.size();
         const auto n_points = grid.get_num_points(PointType::all);
@@ -237,7 +238,7 @@ namespace ventusgen::cuda {
         // Effective noise distribution of the host path: CompatGaussianGenerator
         // (ts_compat) always uses uniform phases, UnitGaussianGenerator produces exact
         // Gaussians only when ExactGaussian is on.
-        const bool exact_gaussian = run_ctx.exact_gaussian && !run_ctx.ts_compat;
+        const bool exact_gaussian = rng_spec.exact_gaussian && !rng_spec.ts_compat;
         if (comp_coh_coeffs.coh_type == CohModel::none || check_degeneracy(freqs(1), comp_coh_coeffs, grid)) {
             if (rng.device_only()) {
                 auto d_noise_res = DeviceBuffer<real2>::alloc(n_points * n_freqs);
@@ -259,7 +260,7 @@ namespace ventusgen::cuda {
                 return Result<MatrixXcr>::success(std::move(fourier_coeffs));
             }
             constexpr bool multi_threaded = false;
-            auto cg_generator = ComplexGaussianGenerator(rng, n_freqs - 1, n_points, run_ctx.ts_compat, run_ctx.exact_gaussian, multi_threaded);
+            auto cg_generator = ComplexGaussianGenerator(rng, n_freqs - 1, n_points, rng_spec.ts_compat, rng_spec.exact_gaussian, multi_threaded);
             for (int64 idx_freq = 1; idx_freq < nyquist_idx; ++idx_freq) {
                 cg_generator.fill({fourier_coeffs.col(idx_freq).data(), static_cast<size_t>(fourier_coeffs.col(idx_freq).rows())}, idx_freq - 1);
             }
@@ -287,10 +288,10 @@ namespace ventusgen::cuda {
             }
         } else {
             constexpr bool multi_threaded = true;
-            auto cg_generator = ComplexGaussianGenerator(rng, n_freqs - 1, n_points, run_ctx.ts_compat, run_ctx.exact_gaussian, multi_threaded);
+            auto cg_generator = ComplexGaussianGenerator(rng, n_freqs - 1, n_points, rng_spec.ts_compat, rng_spec.exact_gaussian, multi_threaded);
 
             auto full_buffer = cg_generator.full_buffer();
-            if (run_ctx.ts_compat) {
+            if (rng_spec.ts_compat) {
                 full_buffer->transposeInPlace();
             }
             auto d_rnd_res = make_device_buffer(std::span(reinterpret_cast<real_t*>(full_buffer->data()), 2 * full_buffer->size()));
@@ -311,7 +312,7 @@ namespace ventusgen::cuda {
         // four streams.  Without this, n_streams == 0 makes the frequency loop
         // below advance by zero.
         constexpr unsigned int default_streams = 4;
-        const auto n_streams = run_ctx.parallelism == 0 ? default_streams : run_ctx.parallelism;
+        const auto n_streams = solver_spec.parallelism == 0 ? default_streams : solver_spec.parallelism;
 
         std::vector<CudaStream> streams;
         streams.reserve(n_streams);

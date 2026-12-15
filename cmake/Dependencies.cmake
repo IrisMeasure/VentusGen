@@ -52,7 +52,7 @@ if(_vg_toml_bundled)
 else()
     FetchContent_Declare(tomlplusplus
         GIT_REPOSITORY https://github.com/marzer/tomlplusplus
-        GIT_TAG        v3.4.0
+        GIT_TAG        v3.5.1
         GIT_SHALLOW    TRUE
         SOURCE_SUBDIR  cmake-do-not-use
     )

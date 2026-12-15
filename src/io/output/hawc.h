@@ -12,6 +12,7 @@
 
 #include "output_context.h"
 #include "../../core/aliases.h"
+#include "../../process/conditioning/iec_specs.h"
 #include "../../process/grid/spectral_grid.h"
 #include "../../process/grid/grid_topology.h"
 #include "../../process/grid/velocity_layout.h"
@@ -19,7 +20,7 @@
 namespace ventusgen::io {
     inline Status write_hawc2(WriteBundle& bundle, const OutputContext& ctx)
     {
-        const auto& [spectral_grid, grid, velocity_layout, vel_ts, inputs, app_metric] = ctx;
+        const auto& [spectral_grid, grid, velocity_layout, vel_ts, model, profile, met, iec, rng, app_metric] = ctx;
         auto& hawc_out_file = bundle.files[wind_comps].stream;
         const auto& u_path = bundle.files[u_comp].target_path;
         const auto& v_path = bundle.files[v_comp].target_path;

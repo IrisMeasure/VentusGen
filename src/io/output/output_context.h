@@ -4,10 +4,23 @@
 #define VENTUSGEN_IO_OUTPUT_OUTPUT_CONTEXT_H
 
 #include <algorithm>
+#include <concepts>
+#include <cstddef>
 #include <filesystem>
+#include <fstream>
+#include <optional>
+#include <string>
+#include <type_traits>
+#include <vector>
 
+#include <Eigen/Core>
+
+#include "../../core/aliases.h"
 #include "../../core/app_metrics.h"
-#include "../../process/proc.h"
+#include "../../resolver/specs.h"
+#include "../../process/grid/grid_topology.h"
+#include "../../process/grid/spectral_grid.h"
+#include "../../process/grid/velocity_layout.h"
 
 
 namespace ventusgen::io {
@@ -16,7 +29,13 @@ namespace ventusgen::io {
         const grid::GridTopology &grid;
         const grid::VelocityLayout &velocity_layout;
         const Eigen::Ref<const MatrixXr> vel_ts;
-        const InputParameters &inputs;
+        // Resolved input specs: the writers below read only values from these and
+        // never touch the raw input tables.
+        const resolver::ModelSpec &model;
+        const resolver::ProfileSpec &profile;
+        const resolver::MetSpec &met;
+        const std::optional<resolver::IecSpec> &iec;
+        const resolver::RngSpec &rng;
         const AppMetrics &app_metrics;
     };
 

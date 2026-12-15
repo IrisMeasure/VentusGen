@@ -28,10 +28,17 @@ namespace ventusgen::validation::spec {
         collector += validate_if(needs_uref, met.u_ref, VAR > 0, pos_msg);
     }
 
+    // Models whose Reynolds-stress scaling consumes the profile reference speed
+    // u_ref.  For a USR profile only these need RefHt; the other models ignore
+    // u_ref (TurbSim 5.0.0: IECKAI + USR output is bit-identical for RefHt 100
+    // vs 150, NWTCUP + USR changes).
+    inline bool model_consumes_uref(const TomlPair& turb_model) {
+        return when(turb_model, {"NWTCUP", "SMOOTH", "WF_UPW", "WF_07D", "WF_14D", "USRINP"});
+    }
+
     inline void validate_ref_ht(const Met &met, StatusAggregator& collector) {
-        // todo: USR uses RefHt as the interpolation reference height (see profiles/usr.h),
-        // so it is unverified whether this check should skip USR; confirm with TurbSim first.
-        collector += validate(met.ref_ht, VAR > 0, pos_msg);
+        const auto needs_ref_ht = !when(met.wind_profile_type, "USR") || model_consumes_uref(met.turb_model);
+        collector += validate_if(needs_ref_ht, met.ref_ht, VAR > 0, pos_msg);
     }
 
     inline void validate_latitude(const NonIecMet& non_iec_met, StatusAggregator& collector) {

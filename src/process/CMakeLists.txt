@@ -1,11 +1,7 @@
 add_library(ventus_process STATIC
-        common.h
-        iec_common.h
         proc.h
-        spec_related.h
 
         coherence/base.h
-        coherence/empirical.h
         coherence/coh_matrix_builder.h
         coherence/degeneracy_checker.h
         coherence/coh_lookup.h
@@ -45,19 +41,20 @@ add_library(ventus_process STATIC
         spectrum/wf_upw.h
         spectrum/usrinp.h
         spectrum/expr.h
-        iec_common.cpp
         coherence/coherence.cpp
         profiles/profiles.cpp
-        common.cpp
 
         grid/tensor_grid.h
         tensor/mann.h
         tensor/mann_sinc_quadrature.h
         kernel/time_series_tensor.h
-        srm_method.h
         tensor/tensor.h
         tensor/none.h
         conditioning/conditioning.h
+        kernel/coh_solver.h
 )
 
 target_include_directories(ventus_process PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+# The input derivation (IEC + met) lives in src/resolver; the process headers here
+# consume only the resolved specs and never the raw input tables.
+target_link_libraries(ventus_process PUBLIC ventus_resolver)

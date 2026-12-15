@@ -1,7 +1,8 @@
 //
 // Mann turbulence tensor model for tensor grid processing.
 // Defines MannTensor, which evaluates the Mann tensor and its sinc-corrected
-// low-wavenumber form, and make_mann_tensor, which constructs it from inputs.
+// low-wavenumber form, and make_mann_tensor, which constructs it from the
+// resolved tensor spec.
 //
 // The overall flow (tensor construction, sheared-tensor evaluation and the
 // sinc-corrected low-wavenumber form) is ported from the Mann.rs reference
@@ -21,6 +22,7 @@
 #include "../core/utils.h"
 #include "../spectrum/ieckai.h"
 #include "../math/integral.h"
+#include "../../resolver/specs.h"
 
 #include "mann_sinc_quadrature.h"
 
@@ -292,16 +294,10 @@ namespace ventusgen::tensor {
         }
     };
 
-    inline MannTensor make_mann_tensor(const InputParameters& inputs, const grid::TensorGrid& tensor_grid)
+    inline MannTensor make_mann_tensor(const resolver::TensorSpec& tensor_spec, const grid::TensorGrid& tensor_grid)
     {
-        const auto& mann = inputs.mann_parameters;
-
-        const auto ae = utils::as_real(mann.ae);
-        const auto l_scale = utils::as_real(mann.l_scale);
-        const auto gamma = utils::as_real(mann.gamma);
-        const auto sinc_thres = utils::as_real(mann.sinc_thres);
-
-        return {ae, l_scale, gamma, sinc_thres, tensor_grid.ly, tensor_grid.lz};
+        return {tensor_spec.ae, tensor_spec.l_scale, tensor_spec.gamma, tensor_spec.sinc_thres,
+                tensor_grid.ly, tensor_grid.lz};
     }
 }
 

@@ -12,7 +12,7 @@
 #include "../../core/aliases.h"
 #include "../../core/concepts.h"
 #include "../../core/constants.h"
-#include "../../core/runtime_context.h"
+#include "../../resolver/specs.h"
 #include "../../rng/rng.h"
 #include "../coherence/coherence.h"
 #include "../grid/spectral_grid.h"
@@ -26,20 +26,20 @@
 
 
 namespace ventusgen::cpsd {
-    template <HeightDependentSpectrumFunctor SpecFunctor>
-    void make_spec_field(const SpecFunctor& spec, const real_t f, const grid::GridTopology& grid,
+    template <HeightDependentSpectrumFunctor Spectrum>
+    void make_spectrum_field(const Spectrum& spectrum, const real_t f, const grid::GridTopology& grid,
                          const grid::VelocityLayout& velocity_layout,
-                         const int comp, VectorXr& spec_field)
+                         const int comp, VectorXr& spectrum_field)
     {
         // Based on the spatial grid and the precomputed wind profile, for regular grids, perform a 1d -> 2d transformation and write it into the vector.
         // Since the spectrum and wind profile depend only on height, for regular grids only one y profile needs to be computed and then broadcast.
         // Discrete points need to be handled separately.
 
-        eigen_assert(spec_field.size() == grid.get_num_points(PointType::all)); // Assert that the input spectrum vector length equals the number of points
+        eigen_assert(spectrum_field.size() == grid.get_num_points(PointType::all)); // Assert that the input spectrum vector length equals the number of points
         eigen_assert(grid.get_num_z() == velocity_layout.get_velocity(PointType::regular).size());
         // Assert that the number of regular wind velocities equals the number of z-direction points in the regular grid
-        VectorXr regular_spec(grid.get_num_z());
-        spec(f, grid.get_reg_z_coord_slice(), velocity_layout.get_velocity(PointType::regular), comp, regular_spec); // Compute spectrum values along the z direction for regular grids
+        VectorXr regular_spectrum(grid.get_num_z());
+        spectrum(f, grid.get_reg_z_coord_slice(), velocity_layout.get_velocity(PointType::regular), comp, regular_spectrum); // Compute spectrum values along the z direction for regular grids
 
         // Broadcast the regular grid spectrum values. The procedure is as follows:
         // [sz0, sz1 ... sz_{nz-1}]^T                                  (Shape: nz x 1)
@@ -53,33 +53,33 @@ namespace ventusgen::cpsd {
         //  ny-1      sz0 sz1 ... sz_{nz-1}]                           (Shape: ny x nz)
         //  -> {.reshaped}
         //     [sz0, sz0, ... sz_{nz-1}, sz_{nz-1}]^T                  (Shape: (ny x nz) x 1)
-        spec_field.head(grid.get_num_points(PointType::regular))
-            = regular_spec.transpose().replicate(velocity_layout.num_y, 1).reshaped();
+        spectrum_field.head(grid.get_num_points(PointType::regular))
+            = regular_spectrum.transpose().replicate(velocity_layout.num_y, 1).reshaped();
 
         // Compute spectrum values for discrete irregular points
         const int64 n_dis = grid.get_num_points(PointType::discrete);
-        VectorXr spec_dis(n_dis);
-        spec(f, grid.get_dis_z_coords(), velocity_layout.get_velocity(PointType::discrete), comp, spec_dis);
-        spec_field.tail(n_dis) = spec_dis;
+        VectorXr discrete_spectrum(n_dis);
+        spectrum(f, grid.get_dis_z_coords(), velocity_layout.get_velocity(PointType::discrete), comp, discrete_spectrum);
+        spectrum_field.tail(n_dis) = discrete_spectrum;
     }
 
-    template <UniformSpectrumFunctor SpecFunctor>
-    real_t cal_spec_sqrt(const SpecFunctor &spec, const real_t f, const real_t half_delta_freq, const int comp)
+    template <UniformSpectrumFunctor Spectrum>
+    real_t cal_spectrum_sqrt(const Spectrum &spectrum, const real_t f, const real_t half_delta_freq, const int comp)
     {
-        return std::sqrt(half_delta_freq * std::abs(spec(f, comp)));
+        return std::sqrt(half_delta_freq * std::abs(spectrum(f, comp)));
     }
 
-    template <HeightDependentSpectrumFunctor SpecFunctor>
-    void cal_spec_sqrt(const SpecFunctor &spec, const real_t f,
+    template <HeightDependentSpectrumFunctor Spectrum>
+    void cal_spectrum_sqrt(const Spectrum &spectrum, const real_t f,
         const real_t half_delta_freq, const int comp, const grid::GridTopology &grid,
-        const grid::VelocityLayout &velocity_layout, VectorXr& spec_val)
+        const grid::VelocityLayout &velocity_layout, VectorXr& spectrum_values)
     {
-        make_spec_field(spec, f, grid, velocity_layout, comp, spec_val);
-        spec_val = (half_delta_freq * spec_val.cwiseMax(0.0_r)).cwiseSqrt();
+        make_spectrum_field(spectrum, f, grid, velocity_layout, comp, spectrum_values);
+        spectrum_values = (half_delta_freq * spectrum_values.cwiseMax(0.0_r)).cwiseSqrt();
     }
 
-    template <SpectrumFunctor SpecFunctor>
-    void add_spec_to_fourier_coeffs(const SpecFunctor &spec, const grid::SpectralGrid& spectral_grid, const grid::GridTopology &grid,
+    template <SpectrumFunctor Spectrum>
+    void add_spectrum_to_fourier_coeffs(const Spectrum &spectrum, const grid::SpectralGrid& spectral_grid, const grid::GridTopology &grid,
         const grid::VelocityLayout &velocity_layout, const int comp, MatrixXcr& fourier_coeffs)
     {
         const auto n_freqs = fourier_coeffs.cols();
@@ -87,30 +87,31 @@ namespace ventusgen::cpsd {
         const auto &freqs = spectral_grid.freqs;
         const auto half_delta_freq = 0.5_r * freqs(1);
 
-        if constexpr (UniformSpectrumFunctor<SpecFunctor>) {
+        if constexpr (UniformSpectrumFunctor<Spectrum>) {
             // Skip the DC component
             for (int64 i_freq = 1; i_freq < n_freqs; ++i_freq) {
-                fourier_coeffs.col(i_freq) *= cal_spec_sqrt(spec, freqs(i_freq), half_delta_freq, comp);
+                fourier_coeffs.col(i_freq) *= cal_spectrum_sqrt(spectrum, freqs(i_freq), half_delta_freq, comp);
             }
         }
         else {
-            VectorXr spec_val(n_points);
+            VectorXr spectrum_values(n_points);
             for (int64 i_freq = 1; i_freq < n_freqs; ++i_freq) {
-                make_spec_field(spec, freqs(i_freq), grid, velocity_layout, comp, spec_val);
-                spec_val = (half_delta_freq * spec_val.cwiseMax(0.0_r)).cwiseSqrt();
-                fourier_coeffs.col(i_freq) = fourier_coeffs.col(i_freq).cwiseProduct(spec_val);
+                make_spectrum_field(spectrum, freqs(i_freq), grid, velocity_layout, comp, spectrum_values);
+                spectrum_values = (half_delta_freq * spectrum_values.cwiseMax(0.0_r)).cwiseSqrt();
+                fourier_coeffs.col(i_freq) = fourier_coeffs.col(i_freq).cwiseProduct(spectrum_values);
             }
         }
     }
 
-    template <SpectrumFunctor SpecFunctor>
-    Result<MatrixXr> cal_wind_series(const SpecFunctor& spec,
+    template <SpectrumFunctor Spectrum>
+    Result<MatrixXr> cal_wind_series(const Spectrum& spectrum,
                                      const CohCoeffs& coh_coeffs,
                                      const grid::SpectralGrid& spectral_grid,
                                      const grid::GridTopology& grid,
                                      const grid::VelocityLayout& velocity_layout,
                                      RNG& rng,
-                                     const RuntimeContext run_ctx)
+                                     const resolver::SolverSpec& solver_spec,
+                                     const resolver::RngSpec& rng_spec)
     {
         const int64 n_points = grid.get_num_points(PointType::all);
         const int64 n_freqs = spectral_grid.freqs.size();
@@ -126,12 +127,12 @@ namespace ventusgen::cpsd {
         MatrixXr vel_ts(n_times, wind_comps * n_points);
 
         // For steady wind, we don't need to enter the frequency domain
-        if constexpr (std::is_same_v<SpecFunctor, IeckaiSpectrum> || std::is_same_v<SpecFunctor, IecvkmSpectrum>) {
-            if (spec.sigma[u_comp] == 0.0_r) {
+        if constexpr (std::is_same_v<Spectrum, IeckaiSpectrum> || std::is_same_v<Spectrum, IecvkmSpectrum>) {
+            if (spectrum.sigma[u_comp] == 0.0_r) {
                 vel_ts.setZero();
                 return Result<MatrixXr>::success(std::move(vel_ts));
             }
-        } else if constexpr (std::is_same_v<SpecFunctor, NoneSpectrum>) {
+        } else if constexpr (std::is_same_v<Spectrum, NoneSpectrum>) {
             vel_ts.setZero();
             return Result<MatrixXr>::success(std::move(vel_ts));
         }
@@ -149,14 +150,14 @@ namespace ventusgen::cpsd {
             //  ...
             //  p_{np-1}
 #ifdef ENABLE_CUDA
-            auto fourier_coeffs_res = cuda::cal_unit_fourier_coeffs_comp(comp_coh_coeffs, spectral_grid, grid, rng, run_ctx);
+            auto fourier_coeffs_res = cuda::cal_unit_fourier_coeffs_comp(comp_coh_coeffs, spectral_grid, grid, rng, solver_spec, rng_spec);
 #else
-            auto fourier_coeffs_res = cal_unit_fourier_coeffs_comp(comp_coh_coeffs, spectral_grid, grid, rng, run_ctx);
+            auto fourier_coeffs_res = cal_unit_fourier_coeffs_comp(comp_coh_coeffs, spectral_grid, grid, rng, solver_spec, rng_spec);
 #endif
             if (!fourier_coeffs_res) { return Result<MatrixXr>::error(fourier_coeffs_res.message()); }
 
             auto fourier_coeffs = std::move(fourier_coeffs_res).unwrap();
-            add_spec_to_fourier_coeffs(spec, spectral_grid, grid, velocity_layout, i_comp, fourier_coeffs);
+            add_spectrum_to_fourier_coeffs(spectrum, spectral_grid, grid, velocity_layout, i_comp, fourier_coeffs);
             const int64 offset = i_comp * n_times * n_points;
 
             // Since Eigen objects are column major, the memory layout of Fourier coefficients is:

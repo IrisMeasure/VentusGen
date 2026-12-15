@@ -12,6 +12,7 @@
 
 #include "output_context.h"
 #include "../../core/aliases.h"
+#include "../../process/conditioning/iec_specs.h"
 #include "../../process/grid/grid_topology.h"
 #include "../../process/grid/velocity_layout.h"
 #include "../../process/grid/spectral_grid.h"
@@ -19,7 +20,7 @@
 namespace ventusgen::io {
     inline Status write_separate_twr(WriteBundle &bundle, const OutputContext &ctx)
     {
-        const auto& [spectral_grid, grid, velocity_layout, vel_ts, inputs, app_metric] = ctx;
+        const auto& [spectral_grid, grid, velocity_layout, vel_ts, model, profile, met, iec, rng, app_metric] = ctx;
         auto& out_file = bundle.files[0].stream;
 
         const auto n_points = static_cast<std::int32_t>(grid.get_num_points(PointType::all));

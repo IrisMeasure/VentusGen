@@ -1,17 +1,29 @@
 //
-// Provides turbulence-model-related helper functions for default power-law
-// exponents, roughness lengths, Richardson number processing, stability
-// (zeta) calculations, and friction velocity adjustments.
+// Met derivation: default power-law exponent and roughness length, RICH_NO
+// coercion, stability (zeta), psi_m, friction velocity, Monin-Obukhov length,
+// mixing-layer depth and Coriolis parameter.
+//
+// This is the single home of the met derivation.  Downstream code consumes the
+// resolved specs and never calls these functions directly.
 
-#ifndef VENTUSGEN_PROCESS_SPEC_RELATED_H
-#define VENTUSGEN_PROCESS_SPEC_RELATED_H
+#ifndef VENTUSGEN_RESOLVER_DERIVE_MET_H
+#define VENTUSGEN_RESOLVER_DERIVE_MET_H
+
+#include <algorithm>
+#include <cmath>
+#include <optional>
 
 #include "../core/aliases.h"
 #include "../core/enums.h"
+#include "../io/input/input_parameters.h"
 #include "../math/funcs.h"
 
-namespace ventusgen {
-    inline real_t get_default_pl_exp(const TurbModel turb_model, const IECWindType iec_wind_type, const IecStandard iec_standard, const real_t rich_no)
+namespace ventusgen::resolver {
+    // `iec_standard` is empty for models that do not have an IEC standard: the
+    // 61400-3 branch below must not apply to them (TurbSim ignores IECstandard
+    // for those models and uses 0.20).
+    inline real_t get_default_pl_exp(const TurbModel turb_model, const IECWindType iec_wind_type,
+                                     const std::optional<IecStandard> iec_standard, const real_t rich_no)
     {
         switch (turb_model) {
             case TurbModel::wf_upw:
@@ -26,15 +38,16 @@ namespace ventusgen {
             }
             case TurbModel::smooth: { return 0.143; }
             default: {
-                // This means that API and None also take this path
-                // Default power-law exponent for IEC 61400-3 (Ed.1) input: EWM -> 0.11, everything
-                // else (incl. ETM) -> 0.14 by design, matching TurbSim's DefaultPowerLawExp, which
-                // reference cases are built against.  EWM must be tested first; an explicit PLExp
-                // overrides the default.
+                // API (IEC-family) and the models with an empty optional take this
+                // branch.  Default power-law exponent for IEC 61400-3 (Ed.1):
+                // EWM -> 0.11, everything else (incl. ETM) -> 0.14 when an IEC
+                // standard applies; models without one use 0.20, matching TurbSim,
+                // where IECstandard has no effect on them.  EWM must be tested
+                // first; an explicit PLExp overrides the default.
                 if (iec_wind_type >= IECWindType::ewm) {
                     return 0.11_r;
                 }
-                if (iec_standard == IecStandard::std3_ed1) {
+                if (iec_standard.has_value() && *iec_standard == IecStandard::std3_ed1) {
                     return 0.14_r;
                 }
                 return 0.20_r;
@@ -116,6 +129,34 @@ namespace ventusgen {
             }
         }
     }
+
+    real_t cal_mo_length(real_t zeta, real_t hub_ht);
+
+    real_t cal_coriolis_param(real_t latitude);
+
+    real_t cal_psi_m(real_t zeta);
+
+    real_t cal_ustar_diab(real_t u_ref, real_t z_ref, real_t z0, real_t zeta);
+
+    real_t cal_mixing_layer_depth(real_t ustar, real_t ustar_diab, real_t u_ref, real_t z_ref, real_t z0, real_t fc);
+
+    // Precondition: [TurbModel] is present and names a supported model; every
+    // caller is downstream of input validation.
+    TurbModel get_turb_model(const Met& met);
+    TurbModel get_turb_model(const InputParameters& inputs);
+
+    inline Method get_srm_method(const TurbModel turb_model)
+    {
+        if (turb_model == TurbModel::mann) {
+            return Method::tensor;
+        }
+        return Method::cpsd;
+    }
+
+    inline Method get_srm_method(const InputParameters& inputs)
+    {
+        return get_srm_method(get_turb_model(inputs));
+    }
 }
 
-#endif // VENTUSGEN_PROCESS_SPEC_RELATED_H
+#endif // VENTUSGEN_RESOLVER_DERIVE_MET_H

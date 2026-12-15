@@ -4,8 +4,8 @@
 // random Gaussian phases to get correlated spectral amplitudes.
 //
 // The main entry point `cal_unit_fourier_coeffs_comp` handles the multi-threading.
-// It splits the frequency range across threads, where each thread gets its own
-// local matrices and LLT solver to avoid data races and skip reallocations.
+// It splits the frequency range across threads; each thread owns one CohSolver
+// (coherence matrix, factorization workspace and policy), so no state is shared.
 //
 // I also short-circuit degenerate cases here (e.g., CohModel::none), where we
 // skip the heavy matrix math and just grab the random Gaussian variables directly.
@@ -21,6 +21,7 @@
 
 #include "../../core/aliases.h"
 #include "../../core/constants.h"
+#include "../../core/utils.h"
 #include "../../rng/rng.h"
 #include "../../rng/complex_gaussian_generator.h"
 #include "../coherence/coh_lookup.h"
@@ -28,45 +29,20 @@
 #include "../coherence/degeneracy_checker.h"
 #include "../grid/spectral_grid.h"
 #include "../grid/grid_topology.h"
-#include "../../core/runtime_context.h"
+#include "../../resolver/specs.h"
+#include "coh_solver.h"
 
 namespace ventusgen::cpsd {
-    inline Status cal_unit_fourier_coeffs_impl(
-        const CompCohCoeffs& comp_coh_coeffs,
-        const CohLookup& lookup,
-        const real_t f,
-        const VectorXcr& random_polars,
-        MatrixXr& coh,
-        MatrixXr& rr_coh_buffer,
-        Eigen::LLT<Eigen::Ref<MatrixXr>>& llt,
-        Eigen::Ref<VectorXcr> fourier_coeffs
-    )
-    {
-        build_coh_matrix(f, comp_coh_coeffs, lookup, rr_coh_buffer, coh);
-
-        llt.compute(coh);
-        const bool success = llt.info() == Eigen::Success;
-        if (!success) {
-            return {
-                Severity::fatal, fmt::format(
-                    "The coherence matrix for the {}-component at frequency {:.4f} Hz is not positive definite. Cholesky Decomposition failed.",
-                    comp_char[comp_coh_coeffs.wind_comp], f)
-            };
-        }
-
-        fourier_coeffs.noalias() = coh.triangularView<Eigen::Lower>() * random_polars;
-        return {};
-    }
-
     inline Result<MatrixXcr> cal_unit_fourier_coeffs_comp(const CompCohCoeffs& comp_coh_coeffs,
                                                           const grid::SpectralGrid& spectral_grid,
                                                           const grid::GridTopology& grid,
                                                           RNG& rng,
-                                                          const RuntimeContext run_ctx)
+                                                          const resolver::SolverSpec& solver_spec,
+                                                          const resolver::RngSpec& rng_spec)
     {
-        const auto compat = run_ctx.ts_compat;
-        const auto n_threads = run_ctx.parallelism;
-        const auto excat_gaussian = run_ctx.exact_gaussian;
+        const auto compat = rng_spec.ts_compat;
+        const auto n_threads = solver_spec.parallelism;
+        const auto excat_gaussian = rng_spec.exact_gaussian;
 
         const auto& freqs = spectral_grid.freqs;
         const real_t min_freq = freqs(1);
@@ -101,10 +77,11 @@ namespace ventusgen::cpsd {
         const auto stride = static_cast<int64>(actual_threads); // Number of threads T
         auto worker = [&](const int64 start_idx, const int64 end_idx) {
             if (error_occurred.load()) return;
-            MatrixXr local_coh(n_points, n_points);
-            MatrixXr local_rr_coh_buffer(grid.get_num_y(), grid.get_num_z());
             VectorXcr local_random_polars(n_points);
-            Eigen::LLT<Eigen::Ref<MatrixXr>> local_llt(local_coh);
+            // One solver per thread: it owns the coherence matrix, the dense LLT
+            // and, in sparse mode, the sparse workspace.
+            CohSolver solver(n_points, grid.get_num_y(), grid.get_num_z(),
+                             LltPolicy{solver_spec.sparse_llt, solver_spec.sparse_tol, solver_spec.sparse_density});
             // Key: use stride, i.e., the number of threads T, as the step size
             for (int64 idx_freq = start_idx; idx_freq < end_idx; idx_freq += stride) {
                 if (error_occurred.load()) return;
@@ -112,14 +89,11 @@ namespace ventusgen::cpsd {
                 cg_generator.fill(
                     {local_random_polars.data(), static_cast<size_t>(local_random_polars.size())},
                     idx_freq - 1);
-                Status status = cal_unit_fourier_coeffs_impl(
+                Status status = solver.solve(
                     comp_coh_coeffs,
                     coh_lookup,
                     f,
                     local_random_polars,
-                    local_coh,
-                    local_rr_coh_buffer,
-                    local_llt,
                     fourier_coeffs.col(idx_freq)
                 );
                 if (!status) {

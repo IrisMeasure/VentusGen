@@ -248,11 +248,11 @@ jobs:
   cuda12-release:
     name: CUDA 12.9 / VS2022 (hosted build)
     needs: gate
+    # No CUDA assets are published; this job is manual verification only.
     if: >-
       needs.gate.outputs.proceed == 'true' &&
-      (github.event_name == 'release' ||
-       (github.event_name == 'workflow_dispatch' &&
-        (inputs.jobs == 'all' || inputs.jobs == 'cuda12')))
+      github.event_name == 'workflow_dispatch' &&
+      (inputs.jobs == 'all' || inputs.jobs == 'cuda12')
     runs-on: windows-2022
     timeout-minutes: 90
     steps:
@@ -299,11 +299,11 @@ jobs:
   cuda134-release:
     name: CUDA 13.4 / VS2026 (hosted compile-only)
     needs: gate
+    # No CUDA assets are published; this job is manual verification only.
     if: >-
       needs.gate.outputs.proceed == 'true' &&
-      (github.event_name == 'release' ||
-       (github.event_name == 'workflow_dispatch' &&
-        (inputs.jobs == 'all' || inputs.jobs == 'cuda134')))
+      github.event_name == 'workflow_dispatch' &&
+      (inputs.jobs == 'all' || inputs.jobs == 'cuda134')
     runs-on: windows-2025
     timeout-minutes: 90
     steps:

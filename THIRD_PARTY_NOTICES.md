@@ -1,8 +1,8 @@
 # Third-Party Notices
 
 Product: **VentusGen**
-Version: 0.1.0
-License of this product: Apache License 2.0 (see [LICENSE](LICENSE.md))
+Version: 0.2.0
+License of this product: Apache License 2.0 (see [LICENSE](LICENSE))
 
 This file lists the third-party components that are compiled into, or whose
 algorithms are translated into, this product. Full license texts live in
@@ -14,7 +14,7 @@ algorithms are translated into, this product. Full license texts live in
 |---|---|---|---|
 | Eigen | 5.0.1 | MPL-2.0 | https://gitlab.com/libeigen/eigen |
 | {fmt} | 12.2.0 | MIT | https://github.com/fmtlib/fmt |
-| toml++ | 3.4.0 | MIT | https://github.com/marzer/tomlplusplus |
+| toml++ | 3.5.1 | MIT | https://github.com/marzer/tomlplusplus |
 | magic_enum | 0.9.8 | MIT | https://github.com/Neargye/magic_enum |
 | pocketfft | vendored snapshot (commit `4d865cb`) | BSD-3-Clause | https://gitlab.mpcdf.mpg.de/mtr/pocketfft (mirror: https://github.com/mreineck/pocketfft) |
 | ExprTk (optional, `ENABLE_UEXPR=OFF` by default) | 2024 snapshot | MIT | https://github.com/ArashPartow/exprtk |

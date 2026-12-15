@@ -1,20 +1,18 @@
 //
-// Defines the IecProfile class and make_iec_profile factory for IEC wind profiles.
+// Defines the IecProfile class for IEC wind profiles.
 
 #ifndef VENTUSGEN_PROCESS_PROFILES_IEC_H
 #define VENTUSGEN_PROCESS_PROFILES_IEC_H
 
 #include <cmath>
+#include <optional>
 
 #include <Eigen/Dense>
 
 #include "base.h"
-#include "../common.h"
-#include "../iec_common.h"
-#include "../spec_related.h"
 #include "../../core/aliases.h"
+#include "../../core/constants.h"
 #include "../../core/utils.h"
-#include "../../io/input/input_parameters.h"
 
 namespace ventusgen::profile {
     struct IecProfile : Profile {
@@ -111,35 +109,6 @@ namespace ventusgen::profile {
             return (z.array() <= 0.0_r).select(0.0_r, temp).matrix();
         }
     };
-
-    inline IecProfile make_iec_profile(const InputParameters &inputs) {
-        const auto &model = inputs.turbine_model_specifications;
-        const auto &met = inputs.meteorological_boundary_conditions;
-        const auto &non_iec_met = inputs.non_iec_meteorological_boundary_conditions;
-
-        const real_t z_ref = utils::as_real(met.ref_ht);
-        const real_t u_ref = utils::as_real(met.u_ref);
-        const real_t h_flow_ang = utils::as_real(model.h_flow_ang);
-        const real_t v_flow_ang = utils::as_real(model.v_flow_ang);
-
-        const auto turb_model = get_turb_model(inputs);
-        const real_t z0 = utils::as_real_opt(met.z0).value_or(get_default_z0(turb_model));
-        const real_t grid_width = utils::as_real(model.grid_width);
-        const real_t grid_height = utils::as_real(model.grid_height);
-        const real_t hub_ht = utils::as_real(model.hub_ht);
-        const real_t rotor_diameter = std::min(grid_width, grid_height);
-
-        // todo: pl_exp also requires rich_no. Perhaps validation stage needs to be handled?
-        const real_t orig_rich_no = utils::as_real_opt(non_iec_met.rich_no).value_or(0.0);
-        const auto rich_no = process_rich_no(turb_model, orig_rich_no);
-        const auto standard = get_iec_standard(inputs);
-        const auto [velocity_class, wind_type] = get_iec_wind(inputs);
-        const real_t pl_exp = utils::as_real_opt(met.pl_exp).value_or(
-            get_default_pl_exp(turb_model, wind_type, standard, rich_no));
-
-        // todo: This has failure concerns. Suggest returning Result<T>
-        return {z_ref, u_ref, h_flow_ang, v_flow_ang, pl_exp, z0, hub_ht, rotor_diameter};
-    }
 
 }
 

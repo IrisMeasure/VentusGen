@@ -1,5 +1,8 @@
 //
-// Velocity layout for the grid process. Defines VelocityLayout to store reference, hub, and profile-derived velocity/angle vectors and point counts, and provides make_velocity_grid to build a VelocityLayout from inputs, grid topology, and a profile.
+// Velocity layout for the grid process.  Defines VelocityLayout to store reference, hub, and
+// profile-derived velocity/angle vectors and point counts, and provides make_velocity_grid to
+// build a VelocityLayout from the resolved grid space and profile spec, the grid topology, and
+// a profile.
 
 #ifndef VENTUSGEN_PROCESS_GRID_VELOCITY_LAYOUT_H
 #define VENTUSGEN_PROCESS_GRID_VELOCITY_LAYOUT_H
@@ -9,6 +12,7 @@
 #include "grid_topology.h"
 #include "../../core/aliases.h"
 #include "../../core/enums.h"
+#include "../../resolver/specs.h"
 #include "../profiles/profiles.h"
 
 namespace ventusgen::grid {
@@ -92,7 +96,16 @@ namespace ventusgen::grid {
         }
     };
 
-    inline VelocityLayout make_velocity_grid(const InputParameters& inputs, const GridTopology& grid, const profile::Profile& prof)
+    // The layout metadata and the equivalent power-law exponent come from the
+    // resolved specs; the effective reference speed still comes from the profile
+    // object, which this function already evaluates for the velocity and angle
+    // vectors.  The spec carries the same reference state, but moving this read to
+    // the spec is a separate change that must prove bit equality for every
+    // profile model.
+    inline VelocityLayout make_velocity_grid(const resolver::GridSpec::Space& space,
+                                             const resolver::ProfileSpec& spec,
+                                             const resolver::ProfileEvalSpec& eval,
+                                             const GridTopology& grid, const profile::Profile& prof)
     {
         const auto reg_z_coord_slice = grid.get_reg_z_coord_slice();
         const VectorXr dis_z_coords = grid.get_dis_z_coords();
@@ -121,23 +134,15 @@ namespace ventusgen::grid {
         VectorXr h_angs = combine_profile([&](const VectorXr& z) { return prof.h_ang_profile(z); });
         VectorXr v_angs = combine_profile([&](const VectorXr& z) { return prof.v_ang_profile(z); });
 
-        const auto& model = inputs.turbine_model_specifications;
-        const auto z_hub = utils::as_real(model.hub_ht);
+        const auto z_hub = space.z_hub;
         const auto u_hub = prof(z_hub);
-        const real_t rotor_diameter = std::min(grid.get_y_side_length(), grid.get_z_side_length());
-        const real_t z_top_nominal = z_hub + 0.5_r * rotor_diameter;
-        const real_t u_top_nominal = prof(z_top_nominal);
-        real_t pl_exp_equiv = 0.0_r;
-        if (u_hub > 0.0_r && u_top_nominal > 0.0_r && z_top_nominal > z_hub) {
-            pl_exp_equiv = std::log(u_top_nominal / u_hub) / std::log(z_top_nominal / z_hub);
-        }
 
         return VelocityLayout{
-            .z_ref = prof.z_ref,
+            .z_ref = spec.ref_ht,
             .u_ref = prof.u_ref,
             .z_hub = z_hub,
             .u_hub = u_hub,
-            .pl_exp_equiv = pl_exp_equiv,
+            .pl_exp_equiv = eval.pl_exp_equiv,
             .u_vels = std::move(u_vels),
             .h_angs = std::move(h_angs),
             .v_angs = std::move(v_angs),
@@ -149,7 +154,7 @@ namespace ventusgen::grid {
             .num_y = num_y,
             .num_regular = num_regular,
             .num_discrete = num_hub + num_tower + num_unique_user,
-            .profile = prof.profile_model
+            .profile = spec.model
         };
     }
 }

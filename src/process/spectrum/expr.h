@@ -13,7 +13,7 @@
 namespace ventusgen::cpsd {
     struct UexprSpectrum {
         std::string expression_str {};
-        mutable real_t f_val {}, k_val {}, spec_val {};
+        mutable real_t f_val {}, k_val {}, spectrum_val {};
         exprtk::symbol_table<real_t> table;
         exprtk::expression<real_t> expr;
         exprtk::parser<real_t> parser;
@@ -31,7 +31,7 @@ namespace ventusgen::cpsd {
         {
             table.add_variable("f", f_val);
             table.add_variable("k", k_val);
-            table.add_variable("spec", spec_val);
+            table.add_variable("spec", spectrum_val);
             expr.register_symbol_table(table);
             parser.compile(expression_str, expr);
         }
@@ -57,7 +57,7 @@ namespace ventusgen::cpsd {
 
     struct HdexprSpectrum {
         std::string expression_str {};
-        mutable real_t f_val {}, z_val {}, u_val {}, k_val {}, spec_val {};
+        mutable real_t f_val {}, z_val {}, u_val {}, k_val {}, spectrum_val {};
         exprtk::symbol_table<real_t> table;
         exprtk::expression<real_t> expr;
         exprtk::parser<real_t> parser;
@@ -76,7 +76,7 @@ namespace ventusgen::cpsd {
             table.add_variable("z", z_val);
             table.add_variable("u", u_val);
             table.add_variable("k", k_val);
-            table.add_variable("spec", spec_val);
+            table.add_variable("spec", spectrum_val);
             expr.register_symbol_table(table);
             parser.compile(expression_str, expr);
         }

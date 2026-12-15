@@ -4,7 +4,7 @@
 #ifndef VENTUSGEN_PROCESS_SPECTRUM_IECVKM_H
 #define VENTUSGEN_PROCESS_SPECTRUM_IECVKM_H
 
-#include "../../core/aliases.h"
+#include "base.h"
 
 namespace ventusgen::cpsd {
 
@@ -41,29 +41,19 @@ namespace ventusgen::cpsd {
         }
     };
 
-    inline IecvkmSpectrum make_iecvkm_spectrum(const InputParameters& inputs, const profile::Profile& prof)
+    inline IecvkmSpectrum make_iecvkm_spectrum(const resolver::IecSpec& iec, const real_t u_hub,
+                                               const resolver::GridSpec::Space& space)
     {
-        const auto& model = inputs.turbine_model_specifications;
-        const auto& met = inputs.meteorological_boundary_conditions;
-
-        const IecStandard standard = get_iec_standard(inputs);
-        const auto z_hub = utils::as_real(model.hub_ht);
-        const real_t u_hub = prof(z_hub);
-
         // IEC 61400-1: 1999 Eq. (B.5)
-        real_t sigma_1;
-        if (const auto turb_c_res = utils::as_real_opt(met.iec_turb_c))
-            sigma_1 = turb_c_res.value() / 100.0_r * u_hub;
-        else {
-            const real_t etm_c = utils::as_real_opt(met.etm_c).value_or(runtime::default_etm_c);
-            const auto turb_c_str = utils::as_string(met.iec_turb_c, utils::TextCase::lower);
-            const IECTurbClass turb_class = get_iec_turb_class(turb_c_str);
-            // todo: Use 0 for unused to make nvcc happy
-            sigma_1 = cal_iec_sigma_1(standard, 0, turb_class, IECWindType::ntm, u_hub, etm_c);
-        }
+        // A numeric [IECturbc] is a turbulence intensity; otherwise the 1999
+        // standard's formula takes neither a wind type nor a velocity class, so
+        // the historical (0, NTM) arguments are kept.
+        const real_t sigma_1 = iec.turbulence_intensity_frac
+            ? *iec.turbulence_intensity_frac * u_hub
+            : resolver::cal_iec_sigma_1(iec.standard, 0, iec.turb_class, IECWindType::ntm,
+                                        u_hub, iec.etm_c);
 
-        const real_t hub_ht = utils::as_real(model.hub_ht);
-        const real_t lambda_1 = std::min(0.7_r * hub_ht, 21.0_r);
+        const real_t lambda_1 = std::min(0.7_r * space.z_hub, 21.0_r);
         const real_t integral_scale = 3.5_r * lambda_1;
 
         return IecvkmSpectrum{.sigma = {sigma_1, sigma_1, sigma_1}, .integral_scale = integral_scale, .u_hub = u_hub};

@@ -66,7 +66,7 @@ namespace ventusgen::io {
 
     inline Status write_turbsim_bts(WriteBundle &bundle, const OutputContext &ctx)
     {
-        const auto& [spectral_grid, grid, velocity_layout, vel_ts, inputs, app_metric] = ctx;
+        const auto& [spectral_grid, grid, velocity_layout, vel_ts, model, profile, met, iec, rng, app_metric] = ctx;
         auto& out_file = bundle.files[0].stream;
 
         const auto n_points = static_cast<std::int32_t>(grid.get_num_points(PointType::all));

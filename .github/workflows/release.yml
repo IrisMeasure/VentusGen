@@ -15,7 +15,7 @@ on:
       version:
         description: 'Version used in asset names (without the v prefix)'
         required: true
-        default: '0.1.0'
+        default: '0.2.0'
       draft_release:
         description: 'Create a draft GitHub Release (requires a tag ref)'
         type: boolean
@@ -289,6 +289,9 @@ jobs:
   build-cuda12:
     name: build / cuda12.9
     needs: meta
+    # CUDA assets are opt-in: set the repository variable RELEASE_BUILD_CUDA=true
+    # to build them. Unset (the default) skips the job and the release stays CPU-only.
+    if: ${{ vars.RELEASE_BUILD_CUDA == 'true' }}
     runs-on: windows-2022
     timeout-minutes: 90
     steps:
@@ -342,6 +345,9 @@ jobs:
   build-cuda134:
     name: build / cuda13.4
     needs: meta
+    # CUDA assets are opt-in: set the repository variable RELEASE_BUILD_CUDA=true
+    # to build them. Unset (the default) skips the job and the release stays CPU-only.
+    if: ${{ vars.RELEASE_BUILD_CUDA == 'true' }}
     runs-on: windows-2025
     timeout-minutes: 90
     steps:
@@ -388,6 +394,9 @@ jobs:
   package:
     name: package and draft release
     needs: [meta, build-msvc, build-clang-cl, build-clang-cl-avx512, build-cuda12, build-cuda134]
+    # The CUDA jobs are optional: run when every attempted build succeeded and
+    # skip only what was not built.
+    if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -417,6 +426,10 @@ jobs:
           set -euo pipefail
           for variant in msvc clang-cl clang-cl-avx512 cuda12 cuda134; do
             info="artifacts/exe-$variant/exe_info.txt"
+            if [ ! -f "$info" ]; then
+              echo "$variant was not built; skipping"
+              continue
+            fi
             # Get-FileHash (PowerShell) writes uppercase hex; sha256sum writes lowercase.
             expected=$(sed -n 's/^sha256=//p' "$info" | tr -d '\r' | tr 'A-F' 'a-f')
             actual=$(sha256sum "artifacts/exe-$variant/VentusGen.exe" | cut -d' ' -f1 | tr 'A-F' 'a-f')
@@ -429,16 +442,18 @@ jobs:
       - name: package
         shell: bash
         run: |
-          python tools/package_release.py \
-            --version "${{ needs.meta.outputs.version }}" \
-            --commit "${{ steps.commit.outputs.sha }}" \
-            --out dist \
-            --exe msvc=artifacts/exe-msvc/VentusGen.exe \
-            --exe clang-cl=artifacts/exe-clang-cl/VentusGen.exe \
-            --exe clang-cl-avx512=artifacts/exe-clang-cl-avx512/VentusGen.exe \
-            --exe cuda12=artifacts/exe-cuda12/VentusGen.exe \
-            --exe cuda134=artifacts/exe-cuda134/VentusGen.exe \
-            --notes-out dist/release-body.md
+          args=(--version "${{ needs.meta.outputs.version }}"
+                --commit "${{ steps.commit.outputs.sha }}"
+                --out dist
+                --notes-out dist/release-body.md
+                --allow-missing-variants)
+          for variant in msvc clang-cl clang-cl-avx512 cuda12 cuda134; do
+            exe="artifacts/exe-$variant/VentusGen.exe"
+            if [ -f "$exe" ]; then
+              args+=(--exe "$variant=$exe")
+            fi
+          done
+          python tools/package_release.py "${args[@]}"
       - name: verify sidecars
         shell: bash
         run: cd dist && sha256sum -c ./*.sha256

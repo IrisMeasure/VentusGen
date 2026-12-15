@@ -125,7 +125,7 @@ TOML_TEMPLATE = r"""# VentusGen v0.1.0 .toml file
 # Automatically generated from the TurbSim .inp file
 # Comments are inherited from that .inp file; options VentusGen does not implement are kept
 # as comments, and comments rewritten for VentusGen are followed by a "TurbSim original:" line.
-# Current input reference: VentusGen.toml and README.md.
+# Current input reference: VentusGen.toml.
 
 ["Runtime Options"]
 RandSeed   = 42          # Random seed (-2^63 to 2^63 - 1)

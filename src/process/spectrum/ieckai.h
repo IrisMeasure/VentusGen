@@ -5,8 +5,6 @@
 #define VENTUSGEN_PROCESS_SPECTRUM_IECKAI_H
 
 #include "base.h"
-#include "../iec_common.h"
-#include "../../core/aliases.h"
 
 namespace ventusgen::cpsd {
     struct IeckaiSpectrum
@@ -35,34 +33,19 @@ namespace ventusgen::cpsd {
         }
     };
 
-    inline IeckaiSpectrum make_ieckai_spectrum(const InputParameters& inputs, const profile::Profile& prof)
+    inline IeckaiSpectrum make_ieckai_spectrum(const resolver::IecSpec& iec, const real_t u_hub,
+                                               const resolver::GridSpec::Space& space)
     {
-        const auto& model = inputs.turbine_model_specifications;
-        const auto& met = inputs.meteorological_boundary_conditions;
-
-        const auto z_hub = utils::as_real(model.hub_ht);
-
-        const IecStandard standard = get_iec_standard(inputs);
-        const auto [velocity_class, wind_type] = get_iec_wind(inputs);
-
-        const real_t u_hub = prof(z_hub);
+        const auto z_hub = space.z_hub;
 
         // IEC 61400-1: 2019 Table C.1
-        real_t sigma_1;
-        if (const auto turb_c_opt = utils::as_real_opt(met.iec_turb_c))
-            sigma_1 = turb_c_opt.value() / 100.0_r * u_hub;
-        else {
-            const real_t etm_c = utils::as_real_opt(met.etm_c).value_or(runtime::default_etm_c);
-            const auto turb_c_str = utils::as_string(met.iec_turb_c, utils::TextCase::lower);
-            const IECTurbClass turb_class = get_iec_turb_class(turb_c_str);
-            sigma_1 = cal_iec_sigma_1(standard, velocity_class, turb_class, wind_type, u_hub, etm_c);
-        }
+        const real_t sigma_1 = resolver::cal_iec_sigma_1(iec, u_hub);
         const real_t sigma_2 = 0.8_r * sigma_1;
         const real_t sigma_3 = 0.5_r * sigma_1;
 
         // IEC 61400-1: 2019 Table C.1
         real_t lambda_1;
-        if (standard == IecStandard::std1_ed2 || standard == IecStandard::std2_ed3) { lambda_1 = std::min(0.7_r * z_hub, 21.0_r); }
+        if (iec.standard == IecStandard::std1_ed2 || iec.standard == IecStandard::std2_ed3) { lambda_1 = std::min(0.7_r * z_hub, 21.0_r); }
         else { lambda_1 = std::min(0.7_r * z_hub, 42.0_r); }
 
         const real_t integral_scale_1 = 8.1_r * lambda_1;

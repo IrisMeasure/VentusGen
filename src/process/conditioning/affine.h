@@ -99,6 +99,15 @@ namespace ventusgen::conditioning {
         const auto n_points = vel_ts.cols() / wind_comps;
         vel_ts.leftCols(n_points).array() += velocity_layout.get_expanded_velocity_vector().transpose().replicate(vel_ts.rows(), 1).array();
     }
+
+    // Applies the complete affine conditioning.  The mean has to be added before
+    // the rotation: the rotation then acts on the mean flow and the fluctuations
+    // together, so the order is part of the numerical contract.
+    inline void apply_affine(const grid::VelocityLayout &velocity_layout, MatrixXr &vel_ts)
+    {
+        add_mean(velocity_layout, vel_ts);
+        add_rotation(velocity_layout, vel_ts);
+    }
 }
 
 #endif // VENTUSGEN_PROCESS_KERNEL_AFFINE_H

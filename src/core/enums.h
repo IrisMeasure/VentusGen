@@ -29,6 +29,14 @@ namespace ventusgen {
         mann = 18,
     };
 
+    // IEC-family turbulence models: only these read the IEC input keys
+    // (IECstandard / IECturbc / IEC_WindType); the other models ignore them.
+    constexpr bool is_or_based_on_iec_model(const TurbModel turb_model)
+    {
+        return turb_model == TurbModel::ieckai || turb_model == TurbModel::iecvkm
+            || turb_model == TurbModel::api;
+    }
+
     enum class VentusModel : int {
         uexpr = 0,
         hdexpr = 1,
@@ -110,7 +118,7 @@ namespace ventusgen {
         ranlux = 0,
         xoshiro256pp = 1,
         // GPU-only backend (cuRAND Philox4_32_10 on the device). A CPU build
-        // rejects it during validation; see docs/input_reference.md.
+        // rejects it during validation.
         philox = 2,
     };
 

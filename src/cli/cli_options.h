@@ -2,7 +2,7 @@
 //
 // Kept out of main.cpp so that the accepted syntax lives in one place and can
 // be unit-tested.  The user-facing contract (usage text, exit codes) is echoed
-// by help_text()/version_text() below and documented in README.md.
+// by help_text()/version_text() below.
 //
 // Grammar:
 //   VentusGen [option ...] [input-file]

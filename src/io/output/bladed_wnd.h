@@ -11,8 +11,8 @@
 #include <Eigen/Dense>
 
 #include "output_context.h"
-#include "../input/input_parameters.h"
 #include "../../core/aliases.h"
+#include "../../process/conditioning/iec_specs.h"
 #include "../../process/grid/grid_topology.h"
 #include "../../process/grid/velocity_layout.h"
 #include "../../process/grid/spectral_grid.h"
@@ -20,7 +20,7 @@
 namespace ventusgen::io {
     inline Status write_bladed_wnd(WriteBundle &bundle, const OutputContext &ctx)
     {
-        const auto& [spectral_grid, grid, velocity_layout, vel_ts, inputs, app_metric] = ctx;
+        const auto& [spectral_grid, grid, velocity_layout, vel_ts, model, profile, met, iec, rng, app_metric] = ctx;
         auto& out_file = bundle.files[0].stream;
 
         const auto n_points = static_cast<std::int32_t>(grid.get_num_points(PointType::all));
@@ -64,11 +64,10 @@ namespace ventusgen::io {
         write_binary(out_file, static_cast<std::int16_t>(4));   //  4 = improved von karman (but needed for next 7 inputs)
         write_binary(out_file, static_cast<std::int32_t>(wind_comps));
 
-        const real_t latitude = utils::as_real_opt(inputs.non_iec_meteorological_boundary_conditions.latitude).value_or(runtime::default_latitude);
+        const real_t latitude = met.latitude;
         write_binary(out_file, static_cast<float>(latitude));  // Latitude (degrees)
 
-        const real_t default_z0 = get_default_z0(get_turb_model(inputs));
-        const real_t z0 = utils::as_real_opt(inputs.meteorological_boundary_conditions.z0).value_or(default_z0);
+        const real_t z0 = met.z0;
 
         write_binary(out_file, static_cast<float>(z0));  // Roughness length (m)
         write_binary(out_file, static_cast<float>(grid.get_z_bottom() + grid.get_z_side_length() / 2.0_r)); // Reference Height (m), vertical center of the grid
@@ -90,8 +89,7 @@ namespace ventusgen::io {
         // Note: for compatibility with legacy parsers (which read only the last 4 bytes as an Int32 seed),
         // to store the full entropy, the low 32 bits of the 64-bit seed are placed in the last 4 bytes,
         // and the high 32 bits in the first 4 bytes (previously unused field).
-        const int64 random_seed = utils::as_int(inputs.runtime_options.rand_seed);
-        const auto seed_u64 = static_cast<uint64_t>(random_seed);
+        const auto seed_u64 = rng.seed;
         const auto low_32 = static_cast<uint32_t>(seed_u64 & 0xFFFFFFFF);
         const auto high_32 = static_cast<uint32_t>(seed_u64 >> 32);
         write_binary(out_file, static_cast<int32_t>(high_32));

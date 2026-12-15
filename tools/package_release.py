@@ -142,6 +142,11 @@ def main() -> None:
     parser.add_argument("--source", default=".", help="source tree root")
     parser.add_argument("--out", required=True, help="output directory")
     parser.add_argument("--exe", action="append", default=[], metavar="VARIANT=PATH")
+    parser.add_argument(
+        "--allow-missing-variants",
+        action="store_true",
+        help="package only the variants given with --exe (default: require all of them)",
+    )
     parser.add_argument("--notes-out", default="", help="write the CHANGELOG section for the release body")
     args = parser.parse_args()
 
@@ -170,8 +175,10 @@ def main() -> None:
         exe_paths[variant] = path
 
     missing = [variant for variant in VARIANTS if variant not in exe_paths]
-    if missing:
+    if missing and not args.allow_missing_variants:
         fail(f"missing executables for: {', '.join(missing)}")
+    if not exe_paths:
+        fail("no executables were given")
 
     payload = collect_payload(source)
 
@@ -183,6 +190,8 @@ def main() -> None:
     }
 
     for variant, name_template in VARIANTS.items():
+        if variant not in exe_paths:
+            continue
         exe = exe_paths[variant].read_bytes()
         zip_name = name_template.format(version=version)
         zip_path = out / zip_name

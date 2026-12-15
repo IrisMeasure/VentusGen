@@ -1,4 +1,7 @@
 # VentusGen v0.1.0 .toml file
+# Complete deck. The defaults-only counterpart is VentusGen-minimal.toml (0.2.0+);
+# the two are kept as a strict pair and must produce a bit-identical .bts, see
+# tests/run_tests.py (case "defaulted_equivalence").
 
 ["Runtime Options"]
 RandSeed    = 42           # Random seed (-2^63 to 2^63 - 1)
@@ -64,6 +67,10 @@ CohExp    = "default"    # Coherence exponent for general model [-] (or "default
 ["VentusGen Options"]
 NoiseMode       = "TurbSim"    # Noise construction of the CPSD models; "ExactGaussian" uses exact complex-Gaussian noise. Ignored by the MANN model.
 Parallelism     = 1         # For CPU, this means the number of threads; for CUDA, this means the number of streams. Set to 0 for auto-detection (for CPU, uses all logical cores; for CUDA, uses 4 streams)
+ExtendedMethod  = "none"    # Coherence-matrix factorization: "none" = dense Cholesky (the default and the previous behaviour), "SparseLLT" = sparse Cholesky for large grids. CPU only: a CUDA build always uses cuSolverDn and warns when this key is "SparseLLT".
+SparseTol       = 0         # Sparse factorization only: entries with abs(coherence) <= SparseTol are dropped. 0 keeps only the hard zeros and reproduces the dense path bit for bit.
+SparseDensity   = 0.05      # Sparse factorization is taken only when the lower-triangle density is below this value; inert below 256 grid points.
+SchemaVersion   = 2         # Input-schema version of this deck. This build accepts 1..2; a larger value needs a newer VentusGen.
 
 ["Mann Parameters"]
 # Mann model parameters.

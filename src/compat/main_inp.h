@@ -24,12 +24,30 @@ namespace ventusgen::compat {
     {
         const VentusOptions ventus{};
         toml += fmt::format("[\"{}\"]{}", VentusOptions::title, newline);
-        add_scalar_to_toml(ventus.noise_mode,
-                           "\"TurbSim\"  Noise construction of the CPSD (spectral) models. "
-                           "\"TurbSim\" = unit-modulus random phases in TurbSim's sample order, which is bit-compatible with TurbSim when the RNG and the seed match; "
-                           "\"ExactGaussian\" = exact complex-Gaussian noise. Ignored by the Mann tensor model.", toml);
-        add_scalar_to_toml(ventus.parallelism, "1  For CPU, this means the number of threads; for CUDA, this means the number of streams. "
-                                                   "Set to 0 for auto-detection (for CPU, uses all logical cores; for CUDA, uses 4 streams)", toml);
+        // Every key below is optional, so its value comes from the struct default in
+        // input_parameters.h rather than from the .inp file: the default is written
+        // down exactly once, and this template only supplies the comment.
+        add_defaulted_to_toml(ventus.noise_mode,
+                              "Noise construction of the CPSD (spectral) models. "
+                              "\"TurbSim\" = unit-modulus random phases in TurbSim's sample order, which is bit-compatible with TurbSim when the RNG and the seed match; "
+                              "\"ExactGaussian\" = exact complex-Gaussian noise. Ignored by the Mann tensor model.", toml);
+        add_defaulted_to_toml(ventus.parallelism,
+                              "For CPU, this means the number of threads; for CUDA, this means the number of streams. "
+                              "Set to 0 for auto-detection (for CPU, uses all logical cores; for CUDA, uses 4 streams)", toml);
+        add_defaulted_to_toml(ventus.extended_method,
+                              "Coherence-matrix factorization: \"none\" = dense Cholesky (the default and the "
+                              "previous behaviour), \"SparseLLT\" = sparse Cholesky for large grids. CPU only: a CUDA build "
+                              "always uses cuSolverDn and warns when this key is \"SparseLLT\".", toml);
+        add_defaulted_to_toml(ventus.sparse_tol,
+                              "Sparse factorization only: entries with abs(coherence) <= SparseTol are dropped. "
+                              "0 keeps only the hard zeros and reproduces the dense path bit for bit.", toml);
+        add_defaulted_to_toml(ventus.sparse_density,
+                              "Sparse factorization is taken only when the lower-triangle density is below this value; "
+                              "inert below 256 grid points.", toml);
+        add_defaulted_to_toml(ventus.schema_version,
+                              fmt::format("Input-schema version of this deck. This build accepts 1..{}; "
+                                          "a larger value needs a newer VentusGen.", input_schema_version),
+                              toml);
         toml += newline;
     }
 
@@ -48,10 +66,13 @@ namespace ventusgen::compat {
         add_scalar_to_toml(mann.ae, "0.156   Spectral scaling factor (αε^{2/3})", toml);
         add_scalar_to_toml(mann.l_scale, "33.6  For the IEC Mann model this is 0.8 * min(42.0, 0.7 * HubHt), i.e. 33.6 for HubHt >= 60 m", toml);
         add_scalar_to_toml(mann.gamma, "3.9  For the IEC Mann model this is 3.9", toml);
-        add_scalar_to_toml(mann.sinc_thres, "3.0   Threshold for the Mann sinc correction at low frequencies", toml);
-        add_scalar_to_toml(mann.aperiodic_x, "false  Doubles the number of grid points in x", toml);
-        add_scalar_to_toml(mann.aperiodic_y, "false  Doubles the number of grid points in y", toml);
-        add_scalar_to_toml(mann.aperiodic_z, "false  Doubles the number of grid points in z", toml);
+        // Optional keys: the values come from the struct defaults in
+        // input_parameters.h, so a converted deck and a deck that omits the keys behave
+        // the same way (Y/Z doubling is on: it removes the periodic artifacts).
+        add_defaulted_to_toml(mann.sinc_thres, "Threshold for the Mann sinc correction at low frequencies", toml);
+        add_defaulted_to_toml(mann.aperiodic_x, "Doubles the number of grid points in x", toml);
+        add_defaulted_to_toml(mann.aperiodic_y, "Doubles the number of grid points in y (removes periodic artifacts)", toml);
+        add_defaulted_to_toml(mann.aperiodic_z, "Doubles the number of grid points in z (removes periodic artifacts)", toml);
 
     }
 
@@ -64,7 +85,7 @@ namespace ventusgen::compat {
         toml += fmt::format(
             "# Comments are inherited from that .inp file; options VentusGen does not implement are kept{}"
             "# as comments, and comments rewritten for VentusGen are followed by a \"TurbSim original:\" line.{}"
-            "# Current input reference: VentusGen.toml and README.md.{}",
+            "# Current input reference: VentusGen.toml.{}",
             newline, newline, newline);
         toml += newline;
 

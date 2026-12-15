@@ -38,7 +38,7 @@
       "name": "win-msvc-double",
       "inherits": "win-msvc",
       "displayName": "MSVC (AVX2, double)",
-      "description": "Verification/developer build: USE_DOUBLE=ON with the CPU backend. 0.1.0 release binaries are single precision; CUDA is unavailable in this configuration (configure fails if ENABLE_CUDA=ON).",
+      "description": "Verification/developer build: USE_DOUBLE=ON with the CPU backend. release binaries are single precision; CUDA is unavailable in this configuration (configure fails if ENABLE_CUDA=ON).",
       "condition": {
         "type": "equals",
         "lhs": "${hostSystemName}",
@@ -68,7 +68,7 @@
       "name": "win-clang-cl-double",
       "inherits": "win-clang-cl",
       "displayName": "clang-cl (AVX2, double)",
-      "description": "Verification/developer build: USE_DOUBLE=ON with clang-cl and the CPU backend. 0.1.0 release binaries are single precision.",
+      "description": "Verification/developer build: USE_DOUBLE=ON with clang-cl and the CPU backend. release binaries are single precision.",
       "condition": {
         "type": "equals",
         "lhs": "${hostSystemName}",
@@ -96,7 +96,7 @@
       "name": "win-clang-cl-avx512-double",
       "inherits": "win-clang-cl-avx512",
       "displayName": "clang-cl (AVX-512, double)",
-      "description": "Verification/developer build: USE_DOUBLE=ON + AVX-512 (F/DQ/BW/VL); requires an AVX-512 capable CPU. 0.1.0 release binaries are single precision.",
+      "description": "Verification/developer build: USE_DOUBLE=ON + AVX-512 (F/DQ/BW/VL); requires an AVX-512 capable CPU. release binaries are single precision.",
       "condition": {
         "type": "equals",
         "lhs": "${hostSystemName}",
@@ -110,7 +110,7 @@
       "name": "win-msvc-cuda",
       "inherits": "base",
       "displayName": "MSVC + CUDA 13.x",
-      "description": "Dev build: nvcc from $env{CUDA_PATH} with the x64 MSVC host compiler. 0.1.0 release uses win-msvc-cuda12 (CUDA 12.9 + VS 2022, fixed SM list).",
+      "description": "Dev build: nvcc from $env{CUDA_PATH} with the x64 MSVC host compiler. the CUDA release build uses win-msvc-cuda12 (CUDA 12.9 + VS 2022, fixed SM list).",
       "condition": {
         "type": "equals",
         "lhs": "${hostSystemName}",

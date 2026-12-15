@@ -1,8 +1,9 @@
 //
-// Common helper functions for turbulence model selection, Monin-Obukhov length,
-// Coriolis parameter, psi_m, diabatic friction velocity, and mixing layer depth.
+// Met derivation implementations.  Moved verbatim from process/common.cpp; the
+// InputParameters overload is a compatibility shim for the current call sites and
+// disappears together with the process/*.h re-exports (P5).
 
-#include "common.h"
+#include "derive_met.h"
 
 #include <magic_enum/magic_enum.hpp>
 
@@ -12,12 +13,16 @@
 #include "../io/input/input_parameters.h"
 #include "../math/funcs.h"
 
-namespace ventusgen {
-    TurbModel get_turb_model(const InputParameters& inputs)
+namespace ventusgen::resolver {
+    TurbModel get_turb_model(const Met& met)
     {
-        const auto& met = inputs.meteorological_boundary_conditions;
         return *magic_enum::enum_cast<TurbModel>(
             utils::as_string(met.turb_model, utils::TextCase::lower));
+    }
+
+    TurbModel get_turb_model(const InputParameters& inputs)
+    {
+        return get_turb_model(inputs.meteorological_boundary_conditions);
     }
 
     real_t cal_mo_length(const real_t zeta, const real_t hub_ht)

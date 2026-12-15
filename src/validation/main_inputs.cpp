@@ -14,8 +14,6 @@
 #include "../core/constants.h"
 #include "../core/enums.h"
 #include "../core/utils.h"
-#include "../process/common.h"
-#include "../process/spec_related.h"
 #include "../io/input/input_parameters.h"
 #include "../predicate/predicate.h"
 #include "turb_models/turb_models.h"
@@ -35,7 +33,6 @@ namespace ventusgen::validation {
 #ifndef ENABLE_CUDA
         // Philox is a GPU-only backend (cuRAND Philox4_32_10) and has no host
         // implementation, so reject it up front instead of failing later.
-        // See docs/input_reference.md.
         constexpr std::string_view philox_cpu_message =
             R"("PHILOX" is available in CUDA builds only; this build has no CUDA support. Use "RANLUX" or "XOSHIRO256PP".)";
         collector += validate(ro.prng, VAR.nieq("PHILOX"), philox_cpu_message);

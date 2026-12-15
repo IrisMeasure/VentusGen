@@ -11,8 +11,12 @@ how many values are bit-identical, how many differ by 1 LSB, how many differ by
 more than 1 LSB, and the largest difference in LSB *and* in m/s.  A short
 "About LSB" section explains the integer quantization used by the BTS format.
 
-The acceptance rule used by the VentusGen release checks is:
-``max|delta| <= 1 LSB`` and ``number of samples with |delta| > 1 LSB == 0``.
+The acceptance rule is ``max|delta| <= --max-lsb`` on the raw int16 codes
+(default 1).  ``--strict`` additionally requires that no sample differs by more
+than 1 LSB (the strict rule).  ``--max-ms`` and ``--max-rms-ms`` add an
+independent physical rule in m/s, decoded with each file's own scale/offset;
+this is the meaningful comparison when the two headers use different
+quantization.
 
 The script needs Python >= 3.12 and the standard library only.  It never loads
 a whole field into Python objects: both files are streamed in chunks of time
@@ -49,7 +53,7 @@ from pathlib import Path
 from typing import Any
 
 TOOL_NAME = "bts_report"
-TOOL_VERSION = "1.2.0"
+TOOL_VERSION = "1.3.0"
 COMPS = ("u", "v", "w")
 MAX_HIST_BIN = 16
 HEADER = struct.Struct("<h" + "i" * 4 + "f" * 12 + "i")  # 2 + 16 + 48 + 4 = 70 bytes
@@ -182,8 +186,44 @@ class CompStats:
     def pct_gt1(self) -> float:
         return 100.0 * self.diff_gt1 / self.total if self.total else 0.0
 
-    def pass_d46(self, limit_lsb: int = 1) -> bool:
-        return self.max_lsb <= limit_lsb and self.diff_gt1 == 0
+    def rule_failures(
+        self,
+        limit_lsb: int,
+        strict_gt1: bool,
+        max_ms: float | None,
+        max_rms_ms: float | None,
+    ) -> list[str]:
+        fails: list[str] = []
+        if self.max_lsb > limit_lsb:
+            fails.append(f"max|d| {self.max_lsb} LSB > {limit_lsb}")
+        if strict_gt1 and self.diff_gt1:
+            fails.append(f"|d|>1 LSB samples {self.diff_gt1} != 0")
+        if max_ms is not None and self.max_ms > max_ms:
+            fails.append(f"max|d| {self.max_ms:.4g} m/s > {max_ms:g}")
+        if max_rms_ms is not None and self.rms_ms > max_rms_ms:
+            fails.append(f"RMS d {self.rms_ms:.4g} m/s > {max_rms_ms:g}")
+        return fails
+
+    def pass_rule(
+        self,
+        limit_lsb: int,
+        strict_gt1: bool,
+        max_ms: float | None,
+        max_rms_ms: float | None,
+    ) -> bool:
+        return not self.rule_failures(limit_lsb, strict_gt1, max_ms, max_rms_ms)
+
+
+def rule_text(limit_lsb: int, strict_gt1: bool, max_ms: float | None, max_rms_ms: float | None) -> str:
+    """Human-readable form of the acceptance rule, shared by the CLI, HTML and JSON."""
+    parts = [f"max|d| <= {limit_lsb} LSB"]
+    if strict_gt1:
+        parts.append("no sample with |d| > 1 LSB")
+    if max_ms is not None:
+        parts.append(f"max|d| <= {max_ms:g} m/s")
+    if max_rms_ms is not None:
+        parts.append(f"RMS d <= {max_rms_ms:g} m/s")
+    return " and ".join(parts)
 
 
 def compare_lsb(path_a: Path, path_b: Path, ha: BtsHeader, hb: BtsHeader, chunk_times: int) -> list[CompStats]:
@@ -480,15 +520,18 @@ def render_html(
     label_a: str,
     label_b: str,
     limit_lsb: int,
+    strict_gt1: bool,
+    max_ms: float | None,
+    max_rms_ms: float | None,
 ) -> str:
-    overall_pass = all(st.pass_d46(limit_lsb) for st in stats)
+    rule = rule_text(limit_lsb, strict_gt1, max_ms, max_rms_ms)
+    overall_pass = all(st.pass_rule(limit_lsb, strict_gt1, max_ms, max_rms_ms) for st in stats)
     headers_equal = headers_agree(ha, hb)
     verdict_class = "pass" if overall_pass else "fail"
     verdict_text = (
-        f"PASS - all three components satisfy max|Δ| ≤ {limit_lsb} LSB and no sample exceeds "
-        f"{limit_lsb} LSB"
+        f"PASS - all three components satisfy {rule}"
         if overall_pass
-        else f"FAIL - at least one component exceeds the {limit_lsb} LSB acceptance rule"
+        else f"FAIL - at least one component violates {rule}"
     )
     header_note = (
         "<p class='note'>Both headers carry the same scale/offset, so the m/s columns are the LSB "
@@ -497,10 +540,16 @@ def render_html(
         else "<p class='note'>The two headers disagree on scale/offset: the m/s columns were computed by "
         "decoding each file with its own scale/offset (second pass).</p>"
     )
+    if not headers_equal and max_ms is None and max_rms_ms is None:
+        header_note += (
+            "<p class='note'><b>Warning:</b> the int16 rule is a code-domain rule and is not a physical "
+            "acceptance when the headers disagree. Pass <span class='mono'>--max-ms</span> / "
+            "<span class='mono'>--max-rms-ms</span> to gate on the m/s columns.</p>"
+        )
 
     summary_rows = ""
     for comp, st in enumerate(stats):
-        status = "PASS" if st.pass_d46(limit_lsb) else "FAIL"
+        status = "PASS" if st.pass_rule(limit_lsb, strict_gt1, max_ms, max_rms_ms) else "FAIL"
         summary_rows += (
             f"<tr><td><b>{COMPS[comp]}</b></td>"
             f"<td class='num'>{fmt_int(st.total)}</td>"
@@ -564,8 +613,7 @@ def render_html(
 <body><div class="wrap">
 <h1>TurbSim <span class="mono">.bts</span> equivalence report</h1>
 <p class="sub">Generated {esc(generated)} by <span class="mono">{esc(TOOL_NAME)} {esc(TOOL_VERSION)}</span>
-· {esc(f"{len(stats)} components compared")} · acceptance rule: max|Δ| ≤ {limit_lsb} LSB,
-samples with |Δ| > {limit_lsb} LSB must be 0.</p>
+· {esc(f"{len(stats)} components compared")} · acceptance rule: {esc(rule)}.</p>
 
 <div class="verdict {verdict_class}">{esc(verdict_text)}</div>
 
@@ -574,9 +622,9 @@ samples with |Δ| > {limit_lsb} LSB must be 0.</p>
 scale and offset, and the physical value in m/s is <span class="mono">(int16 - offset) / scale</span>.
 One LSB (least significant bit) is therefore <span class="mono">1 / scale</span> m/s — the smallest
 difference that file can represent, so <b>1 LSB is file-specific</b> when the two headers differ. The
-summary's int16 columns compare raw codes; the m/s columns decode each file with its own header. The release
-check passes when <span class="mono">max|Δ| ≤ {limit_lsb} LSB</span> and no sample exceeds
-{limit_lsb} LSB.</p>
+summary's int16 columns compare raw codes; the m/s columns decode each file with its own header. The verdict
+applies <span class="mono">{esc(rule)}</span>; the <span class="mono">|Δ|&gt;1</span> column is a statistic and is
+only part of the rule with <span class="mono">--strict</span>.</p>
 <table><thead><tr><th>component</th>
 <th class="num">A scale (1/m/s)</th><th class="num">A offset</th><th class="num">A 1 LSB (m/s)</th>
 <th class="num">B scale (1/m/s)</th><th class="num">B offset</th><th class="num">B 1 LSB (m/s)</th>
@@ -638,11 +686,25 @@ def build_json(
     label_a: str,
     label_b: str,
     limit_lsb: int,
+    strict_gt1: bool,
+    max_ms: float | None,
+    max_rms_ms: float | None,
 ) -> dict[str, Any]:
+    headers_equal = headers_agree(ha, hb)
     return {
         "tool": {"name": TOOL_NAME, "version": TOOL_VERSION},
         "generated": datetime.now().astimezone().isoformat(),
-        "criterion": {"max_lsb": limit_lsb, "gt1_must_be_zero": True},
+        "criterion": {
+            "max_lsb": limit_lsb,
+            "strict_gt1_zero": strict_gt1,
+            "max_ms": max_ms,
+            "max_rms_ms": max_rms_ms,
+            "text": rule_text(limit_lsb, strict_gt1, max_ms, max_rms_ms),
+        },
+        "warning": None
+        if headers_equal or max_ms is not None or max_rms_ms is not None
+        else "the two headers disagree on scale/offset; the int16 rule is code-domain only "
+        "(pass --max-ms/--max-rms-ms for a physical acceptance)",
         "files": {
             "a": {"label": label_a, "path": str(path_a), "bytes": path_a.stat().st_size, "sha256": sha_a},
             "b": {"label": label_b, "path": str(path_b), "bytes": path_b.stat().st_size, "sha256": sha_b},
@@ -672,11 +734,12 @@ def build_json(
                     "point": st.first[1],
                     "delta_lsb": st.first[3],
                 },
-                "pass": st.pass_d46(limit_lsb),
+                "pass": st.pass_rule(limit_lsb, strict_gt1, max_ms, max_rms_ms),
+                "failures": st.rule_failures(limit_lsb, strict_gt1, max_ms, max_rms_ms),
             }
             for st in stats
         },
-        "pass": all(st.pass_d46(limit_lsb) for st in stats),
+        "pass": all(st.pass_rule(limit_lsb, strict_gt1, max_ms, max_rms_ms) for st in stats),
     }
 
 
@@ -718,7 +781,30 @@ def build_parser() -> argparse.ArgumentParser:
         "--chunk-times", type=int, default=64, metavar="N", help="time steps per streamed chunk (default: 64)"
     )
     parser.add_argument(
-        "--max-lsb", type=int, default=1, metavar="N", help="acceptance limit in LSB used by --gate (default: 1)"
+        "--max-lsb",
+        type=int,
+        default=1,
+        metavar="N",
+        help="acceptance limit for max|d| in LSB codes used by --gate (default: 1)",
+    )
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="also require no sample with |d| > 1 LSB (redundant with --max-lsb 1)",
+    )
+    parser.add_argument(
+        "--max-ms",
+        type=float,
+        default=None,
+        metavar="X",
+        help="also require max|d| <= X m/s, decoded with each file's own scale/offset (default: off)",
+    )
+    parser.add_argument(
+        "--max-rms-ms",
+        type=float,
+        default=None,
+        metavar="X",
+        help="also require RMS d <= X m/s (default: off)",
     )
     parser.add_argument(
         "--gate", action="store_true", help="exit with status 2 when the acceptance rule is violated"
@@ -761,15 +847,27 @@ def main(argv: list[str] | None = None) -> int:
         finalize_physical(stats, ha)
     else:
         compare_physical_decode(args.a, args.b, ha, hb, stats, args.chunk_times)
+        if args.max_ms is None and args.max_rms_ms is None:
+            print(
+                "warning: the two headers disagree on scale/offset; the int16 rule is code-domain only. "
+                "Pass --max-ms/--max-rms-ms for a physical acceptance.",
+                file=sys.stderr,
+            )
 
-    overall = all(st.pass_d46(args.max_lsb) for st in stats)
-    for st in stats:
+    fails_by_comp = [
+        st.rule_failures(args.max_lsb, args.strict, args.max_ms, args.max_rms_ms) for st in stats
+    ]
+    overall = all(not fails for fails in fails_by_comp)
+    for st, fails in zip(stats, fails_by_comp):
         print(
             f"{st.name}: {fmt_pct(st.pct_identical)} identical, "
             f"max {st.max_lsb} LSB, |d|>1 = {fmt_int(st.diff_gt1)}, "
-            f"max {fmt_ms(st.max_ms)} m/s, RMS {fmt_ms(st.rms_ms)} m/s"
+            f"max {fmt_ms(st.max_ms)} m/s, RMS {fmt_ms(st.rms_ms)} m/s -> "
+            f"{'PASS' if not fails else 'FAIL'}"
         )
-    print(f"verdict: {'PASS' if overall else 'FAIL'} (max|d| <= {args.max_lsb} LSB, |d|>1 == 0)")
+        for reason in fails:
+            print(f"  fail: {reason}")
+    print(f"verdict: {'PASS' if overall else 'FAIL'} ({rule_text(args.max_lsb, args.strict, args.max_ms, args.max_rms_ms)})")
 
     output = args.html or Path(f"bts-report-{datetime.now():%Y%m%d-%H%M%S}.html")
     report = render_html(
@@ -783,6 +881,9 @@ def main(argv: list[str] | None = None) -> int:
         args.label_a,
         args.label_b,
         args.max_lsb,
+        args.strict,
+        args.max_ms,
+        args.max_rms_ms,
     )
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(report, encoding="utf-8")
@@ -790,7 +891,19 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.json:
         payload = build_json(
-            args.a, args.b, ha, hb, stats, sha_a, sha_b, args.label_a, args.label_b, args.max_lsb
+            args.a,
+            args.b,
+            ha,
+            hb,
+            stats,
+            sha_a,
+            sha_b,
+            args.label_a,
+            args.label_b,
+            args.max_lsb,
+            args.strict,
+            args.max_ms,
+            args.max_rms_ms,
         )
         args.json.parent.mkdir(parents=True, exist_ok=True)
         args.json.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

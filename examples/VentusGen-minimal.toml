@@ -1,0 +1,62 @@
+# VentusGen 0.2.0 .toml file -- MINIMAL deck
+#
+# The one shipped deck that relies on defaults: every key whose value is its
+# default is omitted (PLExp is the single exception, see below), and so are the
+# six optional tables.  It is a strict subset of VentusGen.toml (same case:
+# 15 x 15 grid, seed 42, 120 s -- only keys are removed), so the two decks must
+# produce a bit-identical .bts; the test suite asserts that
+# (tests/run_tests.py, case "defaulted_equivalence").
+#
+# Do NOT regenerate this file with -g: the generator writes every key, which is
+# what VentusGen.toml is for.  Requires a build with the VentusGen 0.2.0 input
+# contract; a 0.1.x build rejects it with "Missing [...] table in the input
+# file." (deliberately not a friendly downgrade message).
+#
+# What is omitted, and what each omission means:
+#   WrBHHTP, WrFHHTP, WrADHH, WrBLFF, WrADTWR, WrHAWCFF, WrFMTFF
+#                              false -- a deck that enables no output at all is
+#                              still rejected, so WrADFF below is explicit
+#   ScaleIEC                   0
+#   VFlowAng, HFlowAng         0.0
+#   ETMc, Z0, Latitude, UStar, ZI, PC_UW/UV/VW, SCMod1/2/3, InCDec1/2/3,
+#   CohExp                     "DEFAULT", resolved per model/profile
+#   NoiseMode                  "TurbSim"
+#   Parallelism                1  (0 = auto: all logical cores / 4 CUDA streams)
+#   ExtendedMethod             "none"  (dense Cholesky, the 0.1.0 behaviour)
+#   SparseTol, SparseDensity   0, 0.05  (sparse factorization is off by default)
+#   SchemaVersion              2  (the version this build implements)
+#   RICH_NO                    0 (neutral stratification); IECKAI/IECVKM/API force 0 anyway
+#   [Mann Parameters], [Non-IEC Meteorological Boundary Conditions],
+#   [Spatial Coherence Parameters], [User-Defined Profile],
+#   [User-Defined Spectra], [VentusGen Options]   optional tables, absent = empty
+#
+# PLExp is NOT omitted and is not a default-dependent key: VentusGen.toml writes
+# the explicit value 0.0 (a uniform mean profile), while "DEFAULT" resolves to
+# 0.20 for IECKAI/NTM.  Removing the line here would change the .bts.
+
+["Runtime Options"]
+RandSeed    = 42           # Random seed (-2^63 to 2^63 - 1)
+pRNG        = "RANLUX"     # pRNG: "RANLUX" or "XOSHIRO256PP"
+WrADFF      = true         # Full-field TurbSim/AeroDyn output (the only switch left on; setting only WrADTWR would coerce this one to true)
+
+["Turbine/Model Specifications"]
+NumGrid_Z      = 15       # Vertical grid-point matrix dimension
+NumGrid_Y      = 15       # Horizontal grid-point matrix dimension
+TimeStep       = 0.05     # Time step [seconds]
+AnalysisTime   = 120      # Length of analysis time series [seconds]
+UsableTime     = "ALL"    # Usable length of output time series [seconds]
+HubHt          = 150.0    # Hub height [m]
+GridHeight     = 290.0    # Grid height [m]
+GridWidth      = 290.0    # Grid width [m]
+
+["Meteorological Boundary Conditions"]
+TurbModel         = "IECKAI"    # Turbulence model
+UserFile          = "unused"    # Only read for TurbModel = "USRINP" (no default: it is a path)
+IECstandard       = 1           # Number of IEC 61400-x standard
+IECturbc          = "A"         # IEC turbulence characteristic
+IEC_WindType      = "NTM"       # IEC turbulence type
+WindProfileType   = "PL"        # Velocity profile type
+ProfileFile       = "unused"    # Only read for WindProfileType = "USR" (no default: it is a path)
+RefHt             = 150.0       # Height of the reference velocity (URef) [m]
+URef              = 25          # Mean (total) velocity at the reference height [m/s]
+PLExp             = 0.0         # Power law exponent [-] -- explicit, see the header note

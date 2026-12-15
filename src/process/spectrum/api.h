@@ -5,7 +5,6 @@
 #define VENTUSGEN_PROCESS_SPECTRUM_API_H
 
 #include "ieckai.h"
-#include "../../core/aliases.h"
 
 namespace ventusgen::cpsd {
 
@@ -19,7 +18,7 @@ namespace ventusgen::cpsd {
         static constexpr real_t n = 0.468_r;
         static constexpr real_t exp_outer = 5.0_r / (3.0_r * n);
 
-        ApiSpectrum(const real_t uz10, const IeckaiSpectrum &spec): uz10(uz10), ieckai_spectrum(spec), u1(uz10 / 10.0_r),
+        ApiSpectrum(const real_t uz10, const IeckaiSpectrum &spectrum): uz10(uz10), ieckai_spectrum(spectrum), u1(uz10 / 10.0_r),
         coeff_temp(320.0_r * u1 * u1) {}
 
         real_t operator()(const real_t f, const real_t z, const real_t u, const int k) const
@@ -69,11 +68,11 @@ namespace ventusgen::cpsd {
         }
     };
 
-    inline ApiSpectrum make_api_spectrum(const InputParameters& inputs, const profile::Profile& prof)
+    inline ApiSpectrum make_api_spectrum(const resolver::IecSpec& iec, const real_t u_hub,
+                                         const real_t u10, const resolver::GridSpec::Space& space)
     {
         // todo: the API v and w components use Ieckai, so validation checks that apply to Ieckai should also apply to API!
-        const real_t uz10 = prof(10.0_r);
-        return {uz10, make_ieckai_spectrum(inputs, prof)};
+        return {u10, make_ieckai_spectrum(iec, u_hub, space)};
     }
 }
 

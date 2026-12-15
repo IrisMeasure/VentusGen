@@ -11,8 +11,9 @@
 #include "../../core/aliases.h"
 #include "../../core/constants.h"
 #include "../../core/utils.h"
-#include "../../io/input/input_parameters.h"
+#include "../../io/input/user_data.h"
 #include "../../math/interpolation.h"
+#include "../../resolver/specs.h"
 
 namespace ventusgen::profile {
     struct UsrProfile : Profile {
@@ -64,15 +65,8 @@ namespace ventusgen::profile {
     };
 
     inline
-    UsrProfile make_usr_profile(const InputParameters& inputs, const UserData& user_data) {
-        const auto& model = inputs.turbine_model_specifications;
-        const auto& met = inputs.meteorological_boundary_conditions;
-        const auto& usr = inputs.user_defined_profile;
-
-
-
-        const int64 num_usr_z = utils::as_int(usr.num_usr_z);
-        std::array std_scale = {utils::as_real(usr.std_scale1), utils::as_real(usr.std_scale2), utils::as_real(usr.std_scale3)};
+    UsrProfile make_usr_profile(const resolver::ProfileSpec& spec, const UserData& user_data) {
+        const int64 num_usr_z = spec.usr_num_z;
 
         const auto& input_df = user_data.profile_df;
         const auto new_df = input_df.resized(num_usr_z).sort_s(0);
@@ -87,17 +81,11 @@ namespace ventusgen::profile {
         auto normalize_angle = [](const real_t angle) -> real_t {return angle - 360.0_r * std::floor(angle / 360.0_r);};
         usr_wind_dir = usr_wind_dir.unaryExpr(normalize_angle);
 
-        const real_t h_flow_ang = utils::as_real(model.h_flow_ang);
-        const real_t v_flow_ang = utils::as_real(model.v_flow_ang);
-
-        const auto z_ref = utils::as_real(met.ref_ht);
-        const auto u_ref = math::interpolation::linear_interpolate(z_ref, usr_z, usr_u);
-
-        return {z_ref,
-            u_ref,
-            h_flow_ang,
-            v_flow_ang,
-            std_scale,
+        return {spec.ref_ht,
+            spec.u_ref,
+            spec.h_ang,
+            spec.v_ang,
+            spec.usr_std_scale,
             std::move(usr_z),
             std::move(usr_u),
             std::move(usr_wind_dir),

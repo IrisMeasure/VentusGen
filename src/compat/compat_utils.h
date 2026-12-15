@@ -4,11 +4,14 @@
 #define VENTUSGEN_COMPAT_COMPAT_UTILS_H
 
 #include <algorithm>
+#include <cassert>
 #include <charconv>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <fmt/format.h>
 
+#include "../core/aliases.h"
 #include "../core/constants.h"
 #include "../core/utils.h"
 
@@ -120,6 +123,55 @@ namespace ventusgen::compat {
 
         toml += fmt::format("{} = [{}, {}] # {}{}", pair.first, number1_str, number2_str, shown_comment, newline);
         keep_original();
+    }
+
+    // TOML literal of a variant value, used when a struct default is written into a
+    // deck. A double keeps a decimal point or an exponent so that it reads back as a
+    // double rather than as an integer: both pass is_real (it accepts int and double),
+    // but the key is documented as a real, and its type should not depend on whether the
+    // value happens to be whole.
+    inline std::string toml_literal(const TomlVariant &value)
+    {
+        return std::visit([](const auto &v) -> std::string {
+            using T = std::decay_t<decltype(v)>;
+            if constexpr (std::is_same_v<T, bool>) {
+                return v ? "true" : "false";
+            }
+            else if constexpr (std::is_same_v<T, int64>) {
+                return fmt::format("{}", v);
+            }
+            else if constexpr (std::is_same_v<T, double>) {
+                auto text = fmt::format("{}", v);
+                if (text.find_first_of(".eE") == std::string::npos) { text += ".0"; }
+                return text;
+            }
+            else if constexpr (std::is_same_v<T, std::string>) {
+                return fmt::format("\"{}\"", v);
+            }
+            else if constexpr (std::is_same_v<T, vec1d>) {
+                std::string out{"["};
+                for (vec1d::size_type i = 0; i < v.size(); ++i) {
+                    if (i != 0) { out += ", "; }
+                    out += fmt::format("{}", v[i]);
+                }
+                return out + "]";
+            }
+            else {
+                // monostate. Only keys that carry a default may be written through this
+                // path: an empty literal would emit unparseable TOML (`Key =  # comment`),
+                // which is loud but should be caught here instead.
+                assert(false && "toml_literal: key without a default");
+                return {};
+            }
+        }, value);
+    }
+
+    // Writes `key = <value carried by the pair> # comment`. Used for keys whose value
+    // is a struct default (input_parameters.h) instead of a value inherited from the
+    // .inp file, so the default is written down exactly once.
+    inline void add_defaulted_to_toml(const TomlPair &pair, const std::string_view comment, std::string &toml)
+    {
+        toml += fmt::format("{} = {} # {}{}", pair.first, toml_literal(pair.second), comment, newline);
     }
 
     inline void add_scalar_to_toml(const TomlPair &pair, const std::string &line, std::string &toml) {

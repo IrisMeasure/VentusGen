@@ -70,6 +70,9 @@ ALL_CASES = (
     "none_9x9",
     "richno_9x9",
     "legacy_inp_compat",
+    "defaulted_equivalence",
+    "richno_default",
+    "non_iec_hh_keys",
     "cli_contract",
     "malformed_input",
     "philox_mann",
@@ -333,6 +336,57 @@ def component_stats(bts: Bts, comp: int) -> dict[str, float]:
 
 
 # ---------------------------------------------------------------------------
+# Cross-run comparison
+# ---------------------------------------------------------------------------
+def drop_key(text: str, key: str) -> str:
+    """Remove one ``key = value`` line from a deck."""
+    kept: list[str] = []
+    for line in text.splitlines():
+        if "=" in line and line.split("=", 1)[0].strip() == key:
+            continue
+        kept.append(line)
+    return "\n".join(kept) + "\n"
+
+
+def drop_table(text: str, title: str) -> str:
+    """Remove one ``["title"]`` block (header plus its keys) from a deck."""
+    header = f'["{title}"]'
+    kept: list[str] = []
+    skipping = False
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("["):
+            skipping = stripped == header
+        if not skipping:
+            kept.append(line)
+    return "\n".join(kept) + "\n"
+
+
+def compare_fields(case: Case, a: Bts, b: Bts, label: str = "") -> None:
+    """Two .bts files carry the same geometry, quantization and int16 payload."""
+    prefix = f"{label}: " if label else ""
+    case.check(
+        (a.nz, a.ny, a.ntower, a.ntimes) == (b.nz, b.ny, b.ntower, b.ntimes),
+        f"{prefix}same grid and time dimensions",
+    )
+    case.check(
+        (a.dt, a.z_res, a.y_res) == (b.dt, b.z_res, b.y_res),
+        f"{prefix}same spacing and time step",
+    )
+    case.check(
+        (a.u_hub, a.z_hub, a.z_bottom) == (b.u_hub, b.z_hub, b.z_bottom),
+        f"{prefix}same hub/bottom geometry",
+    )
+    case.check(a.scale == b.scale and a.offset == b.offset, f"{prefix}identical quantization scale/offset")
+    case.check(a.n_dof == b.n_dof and len(a.data) == len(b.data), f"{prefix}same payload size")
+
+    identical = sum(1 for x, y in zip(a.data, b.data) if x == y) if len(a.data) == len(b.data) else 0
+    total = max(len(a.data), len(b.data))
+    case.check(identical == total and total == len(a.data), f"{prefix}all {len(a.data)} int16 samples identical ({identical})")
+    case.note(f"{prefix}n_identical/n_total = {identical}/{total}")
+
+
+# ---------------------------------------------------------------------------
 # Cases
 # ---------------------------------------------------------------------------
 def case_smoke(args: argparse.Namespace, cwd: Path, deck: Path, profile: str) -> None:
@@ -535,25 +589,188 @@ def case_compat(args: argparse.Namespace, cwd: Path) -> None:
             return
 
     a, b = parsed
-    case.check(
-        (a.nz, a.ny, a.ntower, a.ntimes) == (b.nz, b.ny, b.ntower, b.ntimes),
-        "same grid and time dimensions",
-    )
-    case.check(
-        (a.dt, a.z_res, a.y_res) == (b.dt, b.z_res, b.y_res),
-        "same spacing and time step",
-    )
-    case.check(
-        (a.u_hub, a.z_hub, a.z_bottom) == (b.u_hub, b.z_hub, b.z_bottom),
-        "same hub/bottom geometry",
-    )
-    case.check(a.scale == b.scale and a.offset == b.offset, "identical quantization scale/offset")
-    case.check(a.n_dof == b.n_dof and len(a.data) == len(b.data), "same payload size")
+    compare_fields(case, a, b)
+    args.results.append(case)
 
-    identical = sum(1 for x, y in zip(a.data, b.data) if x == y) if len(a.data) == len(b.data) else 0
-    total = max(len(a.data), len(b.data))
-    case.check(identical == total and total == len(a.data), f"all {len(a.data)} int16 samples identical ({identical})")
-    case.note(f"n_identical/n_total = {identical}/{total}")
+
+def case_defaulted_equivalence(args: argparse.Namespace, cwd: Path) -> None:
+    """The minimal example must produce the same field as the full example.
+
+    ``examples/VentusGen-minimal.toml`` is a strict subset of
+    ``examples/VentusGen.toml`` (same grid, seed and duration; only keys and
+    optional tables are removed), so every omitted key has to resolve to the
+    value the full deck writes.  This is the executable proof of "omitted ==
+    default": one run covers the DEFAULT-type keys, the Wr* switches, the
+    extension keys and the six optional tables at once.
+    """
+    case = Case(args.case_name)
+    root = cwd / args.case_name
+    decks = (
+        ("full", REPO_ROOT / "examples" / "VentusGen.toml"),
+        ("minimal", REPO_ROOT / "examples" / "VentusGen-minimal.toml"),
+    )
+    parsed: list[Bts] = []
+    for name, src in decks:
+        workdir = root / name
+        local = stage_input(case, src, workdir)
+        if local is None:
+            args.results.append(case)
+            return
+        rc, stdout, stderr, _start = run_program(case, args.exe, [str(local)], workdir, args.timeout)
+        case.check(rc == 0, f"{src.name}: exit code == 0 (got {rc})")
+        # An unknown key is only a warning, so a typo in either example would
+        # silently fall back to a default; the omission proof has to be clean.
+        case.check("unknown key" not in (stdout + stderr), f"{src.name}: no unknown-key warning")
+        try:
+            parsed.append(read_bts(workdir / f"{local.stem}.bts"))
+            case.check(True, f"{src.name}: read .bts")
+        except (OSError, ValueError) as exc:
+            case.check(False, f"{src.name}: read .bts ({exc})")
+            args.results.append(case)
+            return
+
+    compare_fields(case, parsed[0], parsed[1], "minimal vs full")
+
+    # The other direction: a table that carries required keys must stay required,
+    # so the "table may be omitted" rule cannot swallow a mangled table name.
+    minimal_text = (REPO_ROOT / "examples" / "VentusGen-minimal.toml").read_text(encoding="utf-8")
+    workdir = root / "missing_table"
+    workdir.mkdir(parents=True, exist_ok=True)
+    deck = workdir / "deck.toml"
+    deck.write_text(drop_table(minimal_text, "Turbine/Model Specifications"), encoding="utf-8")
+    rc, stdout, stderr, _start = run_program(case, args.exe, [str(deck)], workdir, args.timeout)
+    case.check(rc == 1, f"missing required table: exit code == 1 (got {rc})")
+    case.check(
+        "Missing [Turbine/Model Specifications] table" in (stdout + stderr),
+        "missing required table: error names that table",
+    )
+    args.results.append(case)
+
+
+def case_richno_default(args: argparse.Namespace, cwd: Path) -> None:
+    """``RICH_NO = 0`` is the default: omitting the key equals writing 0.0.
+
+    ``NONE`` leaves RICH_NO uncoerced (``IECKAI``/``IECVKM``/``API`` force it to 0
+    and could not tell 0 from 0.05), and the ``LOG`` mean profile feeds it into the
+    stability correction, so the field really depends on it.
+    """
+    case = Case(args.case_name)
+    root = cwd / args.case_name
+    base = (CASES_DIR / "none_9x9.toml").read_text(encoding="utf-8")
+    base = rewrite_assignment(base, "WindProfileType", '"LOG"')
+    # Only .bts is needed; the other writers would just add ~10 MB per variant.
+    for switch in ("WrBHHTP", "WrFHHTP", "WrADHH", "WrBLFF", "WrADTWR", "WrHAWCFF", "WrFMTFF"):
+        base = rewrite_assignment(base, switch, "false")
+    variants = {
+        "explicit_zero": rewrite_assignment(base, "RICH_NO", "0.0"),
+        "omitted": drop_key(base, "RICH_NO"),
+        "non_neutral": rewrite_assignment(base, "RICH_NO", "0.05"),
+    }
+    parsed: dict[str, Bts] = {}
+    for name, text in variants.items():
+        workdir = root / name
+        workdir.mkdir(parents=True, exist_ok=True)
+        deck = workdir / "deck.toml"
+        deck.write_text(text, encoding="utf-8")
+
+        rc, _stdout, _stderr, _start = run_program(case, args.exe, [str(deck)], workdir, args.timeout)
+        case.check(rc == 0, f"{name}: exit code == 0 (got {rc})")
+        try:
+            parsed[name] = read_bts(workdir / "deck.bts")
+            case.check(True, f"{name}: read .bts")
+        except (OSError, ValueError) as exc:
+            case.check(False, f"{name}: read .bts ({exc})")
+
+    if len(parsed) != len(variants):
+        args.results.append(case)
+        return
+    compare_fields(case, parsed["explicit_zero"], parsed["omitted"], "RICH_NO 0.0 vs omitted")
+    # A different RICH_NO scales and shifts the log profile linearly, and the .bts
+    # quantization is affine-invariant, so the int16 payload can stay identical while
+    # the physical field moves.  The scale/offset are the discriminator.
+    zero, other = parsed["explicit_zero"], parsed["non_neutral"]
+    differ = zero.scale != other.scale or zero.offset != other.offset or zero.data != other.data
+    case.check(differ, "RICH_NO 0.05 changes the field (the key is live for NONE + LOG)")
+    case.note(f"0.05: u quantization scale {zero.scale[0]:.1f} -> {other.scale[0]:.1f} counts per m/s")
+    args.results.append(case)
+
+
+def case_non_iec_hh_keys(args: argparse.Namespace, cwd: Path) -> None:
+    """The .hh writer must not read IEC keys for models that do not use them.
+
+    Regression for the pre-resolver bug: a non-IEC model with WrADHH=true and
+    IECstandard/IEC_WindType absent aborted before writing any file.  The
+    writer now consumes the resolved spec, so the same deck must run and must
+    produce the same field as the deck with both keys present.  The IEC family
+    still requires the keys: those decks must fail validation, not crash.
+    """
+    case = Case(args.case_name)
+    root = cwd / args.case_name
+    base = (CASES_DIR / "none_9x9.toml").read_text(encoding="utf-8")
+    # Only .bts and .hh are needed for this comparison.
+    for switch in ("WrBHHTP", "WrFHHTP", "WrBLFF", "WrADTWR", "WrHAWCFF", "WrFMTFF"):
+        base = rewrite_assignment(base, switch, "false")
+    base = rewrite_assignment(base, "WrADHH", "true")
+    base = rewrite_assignment(base, "WrADFF", "true")
+
+    variants = {
+        "control": base,
+        "no_standard": drop_key(base, "IECstandard"),
+        "no_windtype": drop_key(base, "IEC_WindType"),
+        "no_both": drop_key(drop_key(base, "IECstandard"), "IEC_WindType"),
+        "bad_windtype": rewrite_assignment(base, "IEC_WindType", '"FOO"'),
+    }
+
+    parsed: dict[str, Bts] = {}
+    hh_data: dict[str, list[str]] = {}
+    for name, text in variants.items():
+        workdir = root / name
+        workdir.mkdir(parents=True, exist_ok=True)
+        deck = workdir / "deck.toml"
+        deck.write_text(text, encoding="utf-8")
+        rc, stdout, stderr, start_ns = run_program(case, args.exe, [str(deck)], workdir, args.timeout)
+        combined = stdout + stderr
+        case.check(rc == 0, f"{name}: exit code == 0 (got {rc})")
+        case.check("Fatal" not in combined and "Assertion" not in combined,
+                   f"{name}: no Fatal/Assertion")
+        hh_path = workdir / "deck.hh"
+        if check_fresh(case, hh_path, start_ns, allow_empty=False):
+            rows = [ln for ln in hh_path.read_text(errors="replace").splitlines()
+                    if ln and not ln.startswith("!")]
+            hh_data[name] = rows
+            case.check(len(rows) == 2400, f"{name}: .hh has 2400 data rows (got {len(rows)})")
+        try:
+            parsed[name] = read_bts(workdir / "deck.bts")
+            case.check(True, f"{name}: read .bts")
+        except (OSError, ValueError) as exc:
+            case.check(False, f"{name}: read .bts ({exc})")
+
+    control = parsed.get("control")
+    if control is not None:
+        for name in variants:
+            if name != "control" and name in parsed:
+                compare_fields(case, control, parsed[name], f"{name} vs control")
+    if "control" in hh_data:
+        for name in variants:
+            if name != "control" and name in hh_data:
+                case.check(hh_data[name] == hh_data["control"],
+                           f"{name}: .hh data rows identical to control")
+
+    # The IEC family still requires the keys: validation rejects, never crashes.
+    ieckai = (CASES_DIR / "ieckai_9x9.toml").read_text(encoding="utf-8")
+    negatives = {
+        "iec_no_standard": drop_key(ieckai, "IECstandard"),
+        "iec_bad_windtype": rewrite_assignment(ieckai, "IEC_WindType", '"FOO"'),
+    }
+    for name, text in negatives.items():
+        workdir = root / name
+        workdir.mkdir(parents=True, exist_ok=True)
+        deck = workdir / "deck.toml"
+        deck.write_text(text, encoding="utf-8")
+        rc, stdout, stderr, _ = run_program(case, args.exe, [str(deck)], workdir, args.timeout)
+        case.check(rc == 1, f"{name}: exit code == 1 (got {rc})")
+        case.check("Fatal" in (stdout + stderr), f"{name}: reports Fatal")
+
     args.results.append(case)
 
 
@@ -740,6 +957,9 @@ def main(argv: list[str]) -> int:
         "none_9x9": lambda: case_smoke(args, cwd, CASES_DIR / "none_9x9.toml", "none"),
         "richno_9x9": lambda: case_richno(args, cwd),
         "legacy_inp_compat": lambda: case_compat(args, cwd),
+        "defaulted_equivalence": lambda: case_defaulted_equivalence(args, cwd),
+        "richno_default": lambda: case_richno_default(args, cwd),
+        "non_iec_hh_keys": lambda: case_non_iec_hh_keys(args, cwd),
         "cli_contract": lambda: case_cli(args, cwd),
         "malformed_input": lambda: case_malformed(args, cwd),
         "philox_mann": lambda: case_philox_mann(args, cwd),
