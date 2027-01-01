@@ -1,4 +1,4 @@
-# VentusGen input reference (v0.2.0)
+# VentusGen input reference (v0.2.1)
 
 > Every key of the TOML input format, with its accepted values, the conditions
 > under which it is required, and what it does.

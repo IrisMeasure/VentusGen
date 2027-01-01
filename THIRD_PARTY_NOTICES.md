@@ -1,7 +1,7 @@
 # Third-Party Notices
 
 Product: **VentusGen**
-Version: 0.2.0
+Version: 0.2.1
 License of this product: Apache License 2.0 (see [LICENSE](LICENSE))
 
 This file lists the third-party components that are compiled into, or whose

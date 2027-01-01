@@ -15,7 +15,7 @@ on:
       version:
         description: 'Version used in asset names (without the v prefix)'
         required: true
-        default: '0.2.0'
+        default: '0.2.1'
       draft_release:
         description: 'Create a draft GitHub Release (requires a tag ref)'
         type: boolean

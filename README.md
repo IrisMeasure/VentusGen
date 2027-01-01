@@ -68,7 +68,7 @@ in [docs/benchmarks.md](docs/benchmarks.md).
 VentusGen is an independent reimplementation of [TurbSim](https://github.com/OpenFAST/openfast).
 The project respects TurbSim and its developers at NREL/NLR, and for the models that TurbSim
 implements, numerical equivalence with TurbSim is a primary goal. The
-differences that remain at 0.2.0 are documented in the
+differences that remain at 0.2.1 are documented in the
 [divergence index](#divergence-index) below, with their impact and workarounds.
 
 **For models with height-varying spectra (NWTCUP, SMOOTH, WF_UPW, WF_07D,
@@ -92,9 +92,9 @@ The reference implementation is TurbSim 5.0.0. The complete lists are in the
 
 ## Status
 
-Version **0.2.0** is the current release.
+Version **0.2.1** is the current release.
 
-| Item | 0.2.0 |
+| Item | 0.2.1 |
 |---|---|
 | Prebuilt binaries | Windows x64 only |
 | Release precision | single precision (float32) |
@@ -109,9 +109,9 @@ Download the zip that matches your machine:
 
 | Zip | When to use it |
 |---|---|
-| `VentusGen-0.2.0-win64-clang-cl-avx2.zip` | Recommended default |
-| `VentusGen-0.2.0-win64-clang-cl-avx512.zip` | AVX-512 CPUs only (Zen 4/5, Ice Lake or newer, Sapphire Rapids) |
-| `VentusGen-0.2.0-win64-msvc-avx2.zip` | Conservative fallback |
+| `VentusGen-0.2.1-win64-clang-cl-avx2.zip` | Recommended default |
+| `VentusGen-0.2.1-win64-clang-cl-avx512.zip` | AVX-512 CPUs only (Zen 4/5, Ice Lake or newer, Sapphire Rapids) |
+| `VentusGen-0.2.1-win64-msvc-avx2.zip` | Conservative fallback |
 
 CUDA 12.9 and 13.4 builds are source-only: build them with the `win-msvc-cuda12` or
 `win-msvc-cuda134` preset.
@@ -130,7 +130,7 @@ deck's base name. The GitHub release page shows a SHA-256 digest next to every
 asset; compare it with the downloaded zip:
 
 ```pwsh
-certutil -hashfile .\VentusGen-0.2.0-win64-clang-cl-avx2.zip sha256
+certutil -hashfile .\VentusGen-0.2.1-win64-clang-cl-avx2.zip sha256
 ```
 
 `certutil` prints lower-case hex and some Windows versions insert spaces between

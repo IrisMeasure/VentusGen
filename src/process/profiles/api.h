@@ -25,11 +25,11 @@ namespace ventusgen::profile {
         ~ApiProfile() override = default;
 
         [[nodiscard]] real_t operator()(const real_t z) const override {
-            return u_ref * (factor * std::log(z / z_ref));
+            return u_ref * (1.0_r + factor * std::log(z / z_ref));
         }
 
         [[nodiscard]] VectorXr operator()(const VectorXr &z) const override {
-            return u_ref * (factor * (z.array() / z_ref).log()).matrix();
+            return (u_ref * (1.0_r + factor * (z.array() / z_ref).log())).matrix();
         }
 
         [[nodiscard]] VectorXr h_ang_profile(const VectorXr &z) const override  { return VectorXr::Constant(z.size(), h_flow_ang); }

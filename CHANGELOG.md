@@ -4,6 +4,17 @@ All notable changes to VentusGen are documented in this file.
 
 The format follows Keep a Changelog, and the project uses Semantic Versioning.
 
+## [0.2.1] - 2027-01-01
+
+### Fixed
+
+- `WindProfileType = "API"` now uses the TurbSim mean wind profile
+  `U(z) = URef * (1 + 0.0573*sqrt(1 + 0.15*URef)*ln(z/RefHt))`. The previous
+  expression omitted the leading `1.0 +`, giving `U(RefHt) = 0`; with
+  `TurbModel = "API"` it also made `u10 = 0`, so the API u-component spectrum
+  and coherence degenerated. Both the scalar and vector profile evaluations
+  are fixed.
+
 ## [0.2.0] - 2026-12-15
 
 ### Added

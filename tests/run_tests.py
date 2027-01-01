@@ -68,6 +68,7 @@ SMOKE_OUTPUTS = (
 ALL_CASES = (
     "ieckai_9x9",
     "none_9x9",
+    "api_profile",
     "richno_9x9",
     "legacy_inp_compat",
     "defaulted_equivalence",
@@ -475,6 +476,116 @@ def rewrite_assignment(text: str, key: str, value: str) -> str:
                 continue
         out.append(line)
     return "\n".join(out) + "\n"
+
+
+def case_api_profile(args: argparse.Namespace, cwd: Path) -> None:
+    """The API mean profile must keep U(RefHt) = URef.
+
+    TurbSim's API branch is URef * (1 + 0.0573*sqrt(1 + 0.15*URef)*ln(z/RefHt)).
+    Dropping the leading 1 makes U(RefHt) zero, so a NONE run isolates the mean
+    profile on every regular-grid height and an API run checks the scalar path
+    reached the API spectrum: with the old formula u10 = profile(10) = 0 made
+    the u-component PSD vanish.
+    """
+    case = Case(args.case_name)
+    root = cwd / args.case_name
+    uref = 10.59
+    ref_ht = 10.0
+    factor = 0.0573 * math.sqrt(1.0 + 0.15 * uref)
+
+    def expected_u(z: float) -> float:
+        return uref * (1.0 + factor * math.log(z / ref_ht))
+
+    switches = ("WrBHHTP", "WrFHHTP", "WrADHH", "WrBLFF", "WrADTWR", "WrHAWCFF", "WrFMTFF")
+
+    def write_deck(text: str, name: str) -> Path:
+        workdir = root / name
+        workdir.mkdir(parents=True, exist_ok=True)
+        deck = workdir / "deck.toml"
+        deck.write_text(text, encoding="utf-8", newline="\n")
+        return deck
+
+    # NONE isolates the profile: every point at a given height has the same u.
+    none_text = (CASES_DIR / "none_9x9.toml").read_text(encoding="utf-8")
+    for switch in switches:
+        none_text = rewrite_assignment(none_text, switch, "false")
+    none_text = rewrite_assignment(none_text, "WindProfileType", '"API"')
+    none_text = rewrite_assignment(none_text, "RefHt", str(ref_ht))
+    none_text = rewrite_assignment(none_text, "URef", str(uref))
+    none_text = rewrite_assignment(none_text, "RICH_NO", "0.0")
+    none_workdir = root / "none_profile"
+    rc, _stdout, _stderr, _start = run_program(
+        case, args.exe, [str(write_deck(none_text, "none_profile"))], none_workdir, args.timeout
+    )
+    case.check(rc == 0, f"NONE + API profile: exit code == 0 (got {rc})")
+    try:
+        none_bts = read_bts(none_workdir / "deck.bts")
+        case.check(True, "NONE + API profile: read .bts")
+    except (OSError, ValueError) as exc:
+        case.check(False, f"NONE + API profile: read .bts ({exc})")
+        none_bts = None
+
+    if none_bts is not None:
+        expected_hub = expected_u(none_bts.z_hub)
+        case.check(
+            abs(none_bts.u_hub - expected_hub) <= 1e-4,
+            f"NONE + API profile: header u_hub == {expected_hub:.6f} m/s (got {none_bts.u_hub:.6f})",
+        )
+        max_err = 0.0
+        for iz in range(none_bts.nz):
+            z = none_bts.z_bottom + iz * none_bts.z_res
+            for iy in range(none_bts.ny):
+                p = iz * none_bts.ny + iy
+                values = none_bts.data[3 * p :: none_bts.n_dof]
+                mean = (sum(values) / len(values) - none_bts.offset[0]) / none_bts.scale[0]
+                max_err = max(max_err, abs(mean - expected_u(z)))
+        tolerance = 1.0 / abs(none_bts.scale[0]) + 1e-6
+        case.check(
+            max_err <= tolerance,
+            f"NONE + API profile: all {none_bts.nz} heights match the TurbSim formula "
+            f"(max |diff| {max_err:.6g} <= 1 LSB {tolerance:.6g} m/s)",
+        )
+        case.note(f"NONE + API profile: max |U - U_ref*(1+factor*ln(z/RefHt))| = {max_err:.6g} m/s")
+
+    # API model: u10 feeds the API spectrum; the missing 1.0 made it exactly 0.
+    api_text = (CASES_DIR / "ieckai_9x9.toml").read_text(encoding="utf-8")
+    for switch in switches:
+        api_text = rewrite_assignment(api_text, switch, "false")
+    api_text = rewrite_assignment(api_text, "TurbModel", '"API"')
+    api_text = rewrite_assignment(api_text, "WindProfileType", '"API"')
+    api_text = rewrite_assignment(api_text, "RefHt", str(ref_ht))
+    api_text = rewrite_assignment(api_text, "URef", str(uref))
+    api_text = rewrite_assignment(api_text, "RICH_NO", "0.0")
+    api_workdir = root / "api_model"
+    rc, _stdout, _stderr, _start = run_program(
+        case, args.exe, [str(write_deck(api_text, "api_model"))], api_workdir, args.timeout
+    )
+    case.check(rc == 0, f"API model + API profile: exit code == 0 (got {rc})")
+    try:
+        api_bts = read_bts(api_workdir / "deck.bts")
+        case.check(True, "API model + API profile: read .bts")
+    except (OSError, ValueError) as exc:
+        case.check(False, f"API model + API profile: read .bts ({exc})")
+        api_bts = None
+
+    if api_bts is not None:
+        expected_hub = expected_u(api_bts.z_hub)
+        case.check(
+            abs(api_bts.u_hub - expected_hub) <= 1e-4,
+            f"API model + API profile: header u_hub == {expected_hub:.6f} m/s (got {api_bts.u_hub:.6f})",
+        )
+        u_stats = component_stats(api_bts, 0)
+        case.check(
+            math.isfinite(u_stats["col_std_min"]) and 0.1 < u_stats["col_std_min"]
+            and u_stats["col_std_max"] < 10.0,
+            f"API model + API profile: u temporal std per point in (0.1, 10) m/s "
+            f"(got [{u_stats['col_std_min']:.4f}, {u_stats['col_std_max']:.4f}])",
+        )
+        case.note(
+            f"API model + API profile: u mean={u_stats['mean']:.5f} std={u_stats['std']:.5f} m/s"
+        )
+
+    args.results.append(case)
 
 
 def case_richno(args: argparse.Namespace, cwd: Path) -> None:
@@ -955,6 +1066,7 @@ def main(argv: list[str]) -> int:
     runners = {
         "ieckai_9x9": lambda: case_smoke(args, cwd, CASES_DIR / "ieckai_9x9.toml", "ieckai"),
         "none_9x9": lambda: case_smoke(args, cwd, CASES_DIR / "none_9x9.toml", "none"),
+        "api_profile": lambda: case_api_profile(args, cwd),
         "richno_9x9": lambda: case_richno(args, cwd),
         "legacy_inp_compat": lambda: case_compat(args, cwd),
         "defaulted_equivalence": lambda: case_defaulted_equivalence(args, cwd),

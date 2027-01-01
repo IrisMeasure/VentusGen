@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(VentusGen VERSION 0.2.0 LANGUAGES C CXX)
+project(VentusGen VERSION 0.2.1 LANGUAGES C CXX)
 
 # Single source of truth for the version string shown by the binary and written into output file headers.
 add_compile_definitions(VENTUSGEN_VERSION="${PROJECT_VERSION}")
